@@ -4,6 +4,7 @@ from torch import Tensor
 
 import triton
 import triton.language as tl
+from triton.language.extra import libdevice
 
 
 KEYS = ['N_CTX', 'HEAD_DIM']
@@ -24,7 +25,12 @@ def get_fast_config():
 
 
 def get_default_config():
-    return [triton.Config({'BLOCK_M': 32, 'BLOCK_N': 32}, num_warps=1, num_stages=1)]
+    # two-point sweep, picked once per (N_CTX, HEAD_DIM): small windows
+    # (Swin-like) favor fewer warps, long sequences favor deeper pipelining
+    return [
+        triton.Config({'BLOCK_M': 32, 'BLOCK_N': 32}, num_warps=2, num_stages=2),
+        triton.Config({'BLOCK_M': 32, 'BLOCK_N': 32}, num_warps=4, num_stages=3),
+    ]
 
 
 AUTOTUNE_SETTING = os.environ.get("QFLASH_AUTOTUNE", "default")
@@ -39,9 +45,13 @@ get_autotune_config = get_fast_config if AUTOTUNE_SETTING == "fast" else get_def
 
 @triton.jit
 def exp2_i32_shift(x, x_rscale, exp_M, SHIFT: tl.constexpr = 16):
-    q = ((x * exp_M) >> SHIFT).to(tl.int32)
+    # q >= 32 (e.g. against the -2^20 initial max) is UB for a 32-bit shift;
+    # clamp to 31, where the result is 0 anyway. With q clamped, deeply
+    # negative x can drive the mantissa negative (arithmetic shift would then
+    # yield -1, not 0), so clamp the mantissa at 0 too.
+    q = tl.minimum(((x * exp_M) >> SHIFT).to(tl.int32), 31)
     r = (x + q * x_rscale).to(tl.int32)
-    return (((r >> 1) + x_rscale) >> q).to(tl.int32)
+    return (tl.maximum((r >> 1) + x_rscale, 0) >> q).to(tl.int32)
 
 
 @triton.jit
@@ -66,7 +76,14 @@ def requantize(x, req_M, SHIFT: tl.constexpr = 16):
 
 @triton.jit
 def scale_release_shift(x, alpha, M, SHIFT: tl.constexpr = 16):
-    return ((x.to(tl.int64) * alpha * M + (1 << (SHIFT - 1))) >> SHIFT).to(tl.int32)
+    # alpha * M <= 1 << SHIFT, so it fits in int32 and the rescale reduces to
+    # the high word of a signed 32x32 multiply -- no per-element int64.
+    # G guard bits keep round-to-nearest precision (|x| < 2^(31-G) holds:
+    # |acc| <= 128*128*N_CTX < 2^24); without them the high word floors at a
+    # 1 << (32-SHIFT) granularity, which visibly biases small l_i.
+    G: tl.constexpr = 36 - SHIFT
+    am = alpha * M
+    return (libdevice.mulhi(x << G, am) + 8) >> 4
 
 
 @triton.jit
@@ -103,6 +120,9 @@ def qflash_kernel(
     ACC_SHIFT: tl.constexpr = 16,
 ):
     tl.static_assert(BLOCK_N <= HEAD_DIM)
+    # |acc| <= 128*128*N_CTX must stay below 2^25 for the 6 guard bits
+    # in scale_release_shift / the epilogue reciprocal
+    tl.static_assert(N_CTX < 2048)
     EVEN_CTX: tl.constexpr = (N_CTX % BLOCK_M == 0) and (N_CTX % BLOCK_N == 0)
 
     start_m = tl.program_id(0)
@@ -173,7 +193,11 @@ def qflash_kernel(
         V_block_ptr = tl.advance(V_block_ptr, (BLOCK_N, 0))
         K_block_ptr = tl.advance(K_block_ptr, (0, BLOCK_N))
 
-    acc = (acc / l_i[:, None]).to(tl.int32)
+    # acc / l via a per-row Q31 reciprocal: the division touches BLOCK_M
+    # elements instead of the whole tile, and |acc| < 2^24 leaves room for
+    # the << 6 guard bits.
+    inv_l = 0x7FFFFFFF // l_i
+    acc = (libdevice.mulhi(acc << 6, inv_l[:, None]) + 16) >> 5
     if EVEN_CTX:
         tl.store(O_block_ptr, acc.to(Out.type.element_ty))
     else:
@@ -202,6 +226,9 @@ def qflash_masked_kernel(
     ACC_SHIFT: tl.constexpr = 16,
 ):
     tl.static_assert(BLOCK_N <= HEAD_DIM)
+    # |acc| <= 128*128*N_CTX must stay below 2^25 for the 6 guard bits
+    # in scale_release_shift / the epilogue reciprocal
+    tl.static_assert(N_CTX < 2048)
     start_m = tl.program_id(0)
     off_hz = tl.program_id(1)
     off_z = off_hz // H
@@ -268,7 +295,11 @@ def qflash_masked_kernel(
         K_block_ptr = tl.advance(K_block_ptr, (0, BLOCK_N))
         AM_block_ptr = tl.advance(AM_block_ptr, (0, BLOCK_N))
 
-    acc = (acc / l_i[:, None]).to(tl.int32)
+    # acc / l via a per-row Q31 reciprocal: the division touches BLOCK_M
+    # elements instead of the whole tile, and |acc| < 2^24 leaves room for
+    # the << 6 guard bits.
+    inv_l = 0x7FFFFFFF // l_i
+    acc = (libdevice.mulhi(acc << 6, inv_l[:, None]) + 16) >> 5
     tl.store(O_block_ptr, acc.to(Out.type.element_ty), boundary_check=(0,))
 
 
