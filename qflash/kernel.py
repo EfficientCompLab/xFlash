@@ -25,8 +25,7 @@ def get_fast_config():
 
 
 def get_default_config():
-    # two-point sweep, picked once per (N_CTX, HEAD_DIM): small windows
-    # (Swin-like) favor fewer warps, long sequences favor deeper pipelining
+    # autotuned per (N_CTX, HEAD_DIM): small windows favor fewer warps
     return [
         triton.Config({'BLOCK_M': 32, 'BLOCK_N': 32}, num_warps=2, num_stages=2),
         triton.Config({'BLOCK_M': 32, 'BLOCK_N': 32}, num_warps=4, num_stages=3),
@@ -45,10 +44,7 @@ get_autotune_config = get_fast_config if AUTOTUNE_SETTING == "fast" else get_def
 
 @triton.jit
 def exp2_i32_shift(x, x_rscale, exp_M, SHIFT: tl.constexpr = 16):
-    # q >= 32 (e.g. against the -2^20 initial max) is UB for a 32-bit shift;
-    # clamp to 31, where the result is 0 anyway. With q clamped, deeply
-    # negative x can drive the mantissa negative (arithmetic shift would then
-    # yield -1, not 0), so clamp the mantissa at 0 too.
+    # clamps: a shift >= 32 is UB, and a negative mantissa would yield -1, not 0
     q = tl.minimum(((x * exp_M) >> SHIFT).to(tl.int32), 31)
     r = (x + q * x_rscale).to(tl.int32)
     return (tl.maximum((r >> 1) + x_rscale, 0) >> q).to(tl.int32)
@@ -76,14 +72,29 @@ def requantize(x, req_M, SHIFT: tl.constexpr = 16):
 
 @triton.jit
 def scale_release_shift(x, alpha, M, SHIFT: tl.constexpr = 16):
-    # alpha * M <= 1 << SHIFT, so it fits in int32 and the rescale reduces to
-    # the high word of a signed 32x32 multiply -- no per-element int64.
-    # G guard bits keep round-to-nearest precision (|x| < 2^(31-G) holds:
-    # |acc| <= 128*128*N_CTX < 2^24); without them the high word floors at a
-    # 1 << (32-SHIFT) granularity, which visibly biases small l_i.
+    # alpha * M <= 1 << SHIFT fits in int32, so the rescale is just a mulhi.
+    # The G guard bits are load-bearing: without them the high word floors and
+    # biases small l_i (SQNR 32 -> 6 dB).
     G: tl.constexpr = 36 - SHIFT
     am = alpha * M
     return (libdevice.mulhi(x << G, am) + 8) >> 4
+
+
+@triton.jit
+def recip_q31(d):
+    # Q31 reciprocal, integer-only: a `//` compiles to I2F/MUFU.RCP/F2I.
+    # Newton-Raphson on |d| normalized to [2^30, 2^31); the sign is restored at
+    # the end because l goes non-positive when requantize saturates.
+    a = tl.abs(d)
+    s = tl.minimum(libdevice.clz(a) - 1, 29)
+    dn = a << s
+    y = (3 << 29) - (dn >> 1)
+    y = y + libdevice.mulhi(y, ((1 << 28) - libdevice.mulhi(dn, y)) << 4)
+    y = y + libdevice.mulhi(y, ((1 << 28) - libdevice.mulhi(dn, y)) << 4)
+    y = y + libdevice.mulhi(y, ((1 << 28) - libdevice.mulhi(dn, y)) << 4)
+    y = y + libdevice.mulhi(y, ((1 << 28) - libdevice.mulhi(dn, y)) << 4)
+    r = tl.where(a <= 1, 0x7FFFFFFF, y >> (29 - s))   # 2^31 would not fit
+    return tl.where(d < 0, -r, r)
 
 
 @triton.jit
@@ -120,15 +131,12 @@ def qflash_kernel(
     ACC_SHIFT: tl.constexpr = 16,
 ):
     tl.static_assert(BLOCK_N <= HEAD_DIM)
-    # |acc| <= 128*128*N_CTX must stay below 2^25 for the 6 guard bits
-    # in scale_release_shift / the epilogue reciprocal
-    tl.static_assert(N_CTX < 2048)
+    tl.static_assert(N_CTX < 2048)   # keeps |acc| under the guard-bit headroom
     EVEN_CTX: tl.constexpr = (N_CTX % BLOCK_M == 0) and (N_CTX % BLOCK_N == 0)
 
     start_m = tl.program_id(0)
-    off_hz = tl.program_id(1)
-    off_z = off_hz // H
-    off_h = off_hz % H
+    off_z = tl.program_id(1)
+    off_h = tl.program_id(2)
     qvk_offset = off_z.to(tl.int64) * stride_qz + off_h.to(tl.int64) * stride_qh
 
     Q_block_ptr = tl.make_block_ptr(
@@ -193,10 +201,8 @@ def qflash_kernel(
         V_block_ptr = tl.advance(V_block_ptr, (BLOCK_N, 0))
         K_block_ptr = tl.advance(K_block_ptr, (0, BLOCK_N))
 
-    # acc / l via a per-row Q31 reciprocal: the division touches BLOCK_M
-    # elements instead of the whole tile, and |acc| < 2^24 leaves room for
-    # the << 6 guard bits.
-    inv_l = 0x7FFFFFFF // l_i
+    # acc / l as a per-row reciprocal: BLOCK_M of them instead of a whole tile
+    inv_l = recip_q31(l_i)
     acc = (libdevice.mulhi(acc << 6, inv_l[:, None]) + 16) >> 5
     if EVEN_CTX:
         tl.store(O_block_ptr, acc.to(Out.type.element_ty))
@@ -226,13 +232,10 @@ def qflash_masked_kernel(
     ACC_SHIFT: tl.constexpr = 16,
 ):
     tl.static_assert(BLOCK_N <= HEAD_DIM)
-    # |acc| <= 128*128*N_CTX must stay below 2^25 for the 6 guard bits
-    # in scale_release_shift / the epilogue reciprocal
-    tl.static_assert(N_CTX < 2048)
+    tl.static_assert(N_CTX < 2048)   # keeps |acc| under the guard-bit headroom
     start_m = tl.program_id(0)
-    off_hz = tl.program_id(1)
-    off_z = off_hz // H
-    off_h = off_hz % H
+    off_z = tl.program_id(1)
+    off_h = tl.program_id(2)
     qvk_offset = off_z.to(tl.int64) * stride_qz + off_h.to(tl.int64) * stride_qh
     am_offset = off_z.to(tl.int64) * stride_amz + off_h.to(tl.int64) * stride_amh
 
@@ -295,10 +298,8 @@ def qflash_masked_kernel(
         K_block_ptr = tl.advance(K_block_ptr, (0, BLOCK_N))
         AM_block_ptr = tl.advance(AM_block_ptr, (0, BLOCK_N))
 
-    # acc / l via a per-row Q31 reciprocal: the division touches BLOCK_M
-    # elements instead of the whole tile, and |acc| < 2^24 leaves room for
-    # the << 6 guard bits.
-    inv_l = 0x7FFFFFFF // l_i
+    # acc / l as a per-row reciprocal: BLOCK_M of them instead of a whole tile
+    inv_l = recip_q31(l_i)
     acc = (libdevice.mulhi(acc << 6, inv_l[:, None]) + 16) >> 5
     tl.store(O_block_ptr, acc.to(Out.type.element_ty), boundary_check=(0,))
 
@@ -343,7 +344,7 @@ def qflash_forward(
     o = torch.empty_like(value)
 
     Z, H, N = query.shape[0], query.shape[1], query.shape[2]
-    grid = lambda args: (triton.cdiv(N, args["BLOCK_M"]), Z * H, 1)
+    grid = lambda args: (triton.cdiv(N, args["BLOCK_M"]), Z, H)
 
     if attn_mask is None:
         def kernel():
