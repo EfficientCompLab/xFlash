@@ -86,10 +86,9 @@ def recip_q31(d):
     # Newton-Raphson on |d| normalized to [2^30, 2^31); the sign is restored at
     # the end because l goes non-positive when requantize saturates.
     a = tl.abs(d)
-    s = tl.minimum(libdevice.clz(a) - 1, 29)
+    s = tl.maximum(tl.minimum(libdevice.clz(a) - 1, 29), 0)   # abs(INT_MIN) stays negative
     dn = a << s
     y = (3 << 29) - (dn >> 1)
-    y = y + libdevice.mulhi(y, ((1 << 28) - libdevice.mulhi(dn, y)) << 4)
     y = y + libdevice.mulhi(y, ((1 << 28) - libdevice.mulhi(dn, y)) << 4)
     y = y + libdevice.mulhi(y, ((1 << 28) - libdevice.mulhi(dn, y)) << 4)
     y = y + libdevice.mulhi(y, ((1 << 28) - libdevice.mulhi(dn, y)) << 4)
