@@ -89,10 +89,13 @@ def main():
     ap.add_argument('--workloads', default='A1,A2,A3,A4,A5,A6,A7')
     ap.add_argument('--batches', default='1,128')
     ap.add_argument('--causal', action='store_true')
+    ap.add_argument('--equalize', action='store_true',
+                    help='give the baselines peel_first=True, store_lse=False')
     ap.add_argument('--reps', type=int, default=31)
     ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), 'bench_speed.json'))
     args = ap.parse_args()
 
+    eq = {'peel_first': True, 'store_lse': False} if args.equalize else {}
     results = {}
     for w in args.workloads.split(','):
         label, Z0, H, N, D = WORKLOADS[w.strip()]
@@ -109,7 +112,7 @@ def main():
                 if name == 'qflash':
                     continue
                 f = lambda fwd=fwd: fwd(q, k, v, is_causal=args.causal,
-                                        return_mode='latency')
+                                        return_mode='latency', **eq)
                 try:
                     cb = coarse(kern, f, D, top=1)
                     if cb:
@@ -121,7 +124,7 @@ def main():
                 continue
             rival = min(best, key=lambda n: best[n])
             rf, rk = CONTENDERS[rival]
-            fr = lambda: rf(q, k, v, is_causal=args.causal, return_mode='latency')
+            fr = lambda: rf(q, k, v, is_causal=args.causal, return_mode='latency', **eq)
             r = duel(kq, fq, rk, fr, D, args.reps)
             if r is None:
                 continue
