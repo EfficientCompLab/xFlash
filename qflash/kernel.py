@@ -280,7 +280,8 @@ def qflash_forward(
             )
 
     if return_mode == 'latency':
-        return triton.testing.do_bench(kernel, warmup=10, rep=100, return_mode='median')
+        from .timing import graph_bench
+        return graph_bench(kernel)
     kernel()
     return o * o_scale
 

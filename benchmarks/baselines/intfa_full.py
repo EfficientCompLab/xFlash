@@ -193,7 +193,8 @@ def forward(query, key, value, *, attn_mask=None, is_causal=False, scale=None,
             PEEL_FIRST=peel_first, STORE_LSE=store_lse)
 
     if return_mode == 'latency':
-        return triton.testing.do_bench(run, warmup=10, rep=100, return_mode='median')
+        from qflash.timing import graph_bench
+        return graph_bench(run)
     run()
     return o.to(out_dtype)
 

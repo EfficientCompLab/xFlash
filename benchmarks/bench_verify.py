@@ -8,6 +8,7 @@ import torch
 import torch.nn.functional as F
 import triton
 
+sys.path.insert(0, '/home/osehn/qflash/xFlash')
 sys.path.insert(0, '/home/osehn/qflash/xFlash/benchmarks')
 import baselines
 from baselines import ALL
