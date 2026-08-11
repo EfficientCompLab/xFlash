@@ -168,8 +168,6 @@ def qflash_kernel(
     offs_m = start_m * BLOCK_M + tl.arange(0, BLOCK_M)
     offs_n = tl.arange(0, BLOCK_N)
     NEG_INF = -(1 << 20)
-    m_i = tl.zeros([BLOCK_M], dtype=tl.int32) + NEG_INF
-    l_i = tl.zeros([BLOCK_M], dtype=tl.int32) + 1
     acc = tl.zeros([BLOCK_M, HEAD_DIM], dtype=tl.int32)
 
     if EVEN_CTX:
@@ -177,7 +175,32 @@ def qflash_kernel(
     else:
         q = tl.load(Q_block_ptr, boundary_check=(0,), padding_option="zero")
 
-    for start_n in range(0, N_CTX, BLOCK_N):
+    # First block peeled: m_i is still NEG_INF there, so alpha is 0 and both
+    # rescales operate on zeros. For N_CTX <= BLOCK_N it is the only block,
+    # and the whole online-softmax fixup disappears.
+    if EVEN_CTX:
+        k = tl.load(K_block_ptr)
+    else:
+        k = tl.load(K_block_ptr, boundary_check=(1,), padding_option="zero")
+    qk = tl.dot(q, k, out_dtype=tl.int32)
+    if not EVEN_CTX:
+        padding = (offs_m < N_CTX)[:, None] & (offs_n < N_CTX)[None, :]
+        qk = tl.where(padding, qk, NEG_INF)
+    # maximum(., NEG_INF) keeps the clamp the unpeeled loop got from m_i's init
+    m_i = tl.maximum(tl.max(qk, 1), NEG_INF)
+    qk -= m_i[:, None]
+    p = exp2_i32(qk, sm_rscale, exp_M, USE_SHIFT=EXP_USE_SHIFT)
+    p = requantize(p, req_M)
+    l_i = tl.sum(p, 1)
+    if EVEN_CTX:
+        v = tl.load(V_block_ptr)
+    else:
+        v = tl.load(V_block_ptr, boundary_check=(0,), padding_option="zero")
+    acc = tl.dot(p, v, acc, out_dtype=tl.int32)
+    V_block_ptr = tl.advance(V_block_ptr, (BLOCK_N, 0))
+    K_block_ptr = tl.advance(K_block_ptr, (0, BLOCK_N))
+
+    for start_n in range(BLOCK_N, N_CTX, BLOCK_N):
         start_n = tl.multiple_of(start_n, BLOCK_N)
         if EVEN_CTX:
             k = tl.load(K_block_ptr)
