@@ -136,25 +136,32 @@ def qflash_kernel(
     start_m = tl.program_id(0)
     off_z = tl.program_id(1)
     off_h = tl.program_id(2)
-    qvk_offset = off_z.to(tl.int64) * stride_qz + off_h.to(tl.int64) * stride_qh
+    # Q/K/V/Out may have different layouts (e.g. permuted views next to a
+    # contiguous tensor), so each base offset must use its own strides.
+    z64 = off_z.to(tl.int64)
+    h64 = off_h.to(tl.int64)
+    q_off = z64 * stride_qz + h64 * stride_qh
+    k_off = z64 * stride_kz + h64 * stride_kh
+    v_off = z64 * stride_vz + h64 * stride_vh
+    o_off = z64 * stride_oz + h64 * stride_oh
 
     Q_block_ptr = tl.make_block_ptr(
-        base=Q + qvk_offset, shape=(N_CTX, HEAD_DIM),
+        base=Q + q_off, shape=(N_CTX, HEAD_DIM),
         strides=(stride_qm, stride_qk), offsets=(start_m * BLOCK_M, 0),
         block_shape=(BLOCK_M, HEAD_DIM), order=(1, 0),
     )
     V_block_ptr = tl.make_block_ptr(
-        base=V + qvk_offset, shape=(N_CTX, HEAD_DIM),
+        base=V + v_off, shape=(N_CTX, HEAD_DIM),
         strides=(stride_vk, stride_vn), offsets=(0, 0),
         block_shape=(BLOCK_N, HEAD_DIM), order=(1, 0),
     )
     K_block_ptr = tl.make_block_ptr(
-        base=K + qvk_offset, shape=(HEAD_DIM, N_CTX),
+        base=K + k_off, shape=(HEAD_DIM, N_CTX),
         strides=(stride_kk, stride_kn), offsets=(0, 0),
         block_shape=(HEAD_DIM, BLOCK_N), order=(0, 1),
     )
     O_block_ptr = tl.make_block_ptr(
-        base=Out + qvk_offset, shape=(N_CTX, HEAD_DIM),
+        base=Out + o_off, shape=(N_CTX, HEAD_DIM),
         strides=(stride_om, stride_on), offsets=(start_m * BLOCK_M, 0),
         block_shape=(BLOCK_M, HEAD_DIM), order=(1, 0),
     )
@@ -235,26 +242,33 @@ def qflash_masked_kernel(
     start_m = tl.program_id(0)
     off_z = tl.program_id(1)
     off_h = tl.program_id(2)
-    qvk_offset = off_z.to(tl.int64) * stride_qz + off_h.to(tl.int64) * stride_qh
-    am_offset = off_z.to(tl.int64) * stride_amz + off_h.to(tl.int64) * stride_amh
+    # Q/K/V/Out may have different layouts (e.g. permuted views next to a
+    # contiguous tensor), so each base offset must use its own strides.
+    z64 = off_z.to(tl.int64)
+    h64 = off_h.to(tl.int64)
+    q_off = z64 * stride_qz + h64 * stride_qh
+    k_off = z64 * stride_kz + h64 * stride_kh
+    v_off = z64 * stride_vz + h64 * stride_vh
+    o_off = z64 * stride_oz + h64 * stride_oh
+    am_offset = z64 * stride_amz + h64 * stride_amh
 
     Q_block_ptr = tl.make_block_ptr(
-        base=Q + qvk_offset, shape=(N_CTX, HEAD_DIM),
+        base=Q + q_off, shape=(N_CTX, HEAD_DIM),
         strides=(stride_qm, stride_qk), offsets=(start_m * BLOCK_M, 0),
         block_shape=(BLOCK_M, HEAD_DIM), order=(1, 0),
     )
     V_block_ptr = tl.make_block_ptr(
-        base=V + qvk_offset, shape=(N_CTX, HEAD_DIM),
+        base=V + v_off, shape=(N_CTX, HEAD_DIM),
         strides=(stride_vk, stride_vn), offsets=(0, 0),
         block_shape=(BLOCK_N, HEAD_DIM), order=(1, 0),
     )
     K_block_ptr = tl.make_block_ptr(
-        base=K + qvk_offset, shape=(HEAD_DIM, N_CTX),
+        base=K + k_off, shape=(HEAD_DIM, N_CTX),
         strides=(stride_kk, stride_kn), offsets=(0, 0),
         block_shape=(HEAD_DIM, BLOCK_N), order=(0, 1),
     )
     O_block_ptr = tl.make_block_ptr(
-        base=Out + qvk_offset, shape=(N_CTX, HEAD_DIM),
+        base=Out + o_off, shape=(N_CTX, HEAD_DIM),
         strides=(stride_om, stride_on), offsets=(start_m * BLOCK_M, 0),
         block_shape=(BLOCK_M, HEAD_DIM), order=(1, 0),
     )
