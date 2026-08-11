@@ -69,7 +69,7 @@ def qflash_swin_kernel(
     stride_vz, stride_vh, stride_vk, stride_vn,
     stride_oz, stride_oh, stride_om, stride_on,
     stride_tr, stride_th, stride_rw,
-    NUM_WIN,
+    NUM_WIN: tl.constexpr,
     N_CTX: tl.constexpr, HEAD_DIM: tl.constexpr,
     WIN_H: tl.constexpr, WIN_W: tl.constexpr,
     HAS_REGION: tl.constexpr, BIAS_MODE: tl.constexpr,
