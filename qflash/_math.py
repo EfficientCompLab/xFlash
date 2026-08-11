@@ -93,6 +93,14 @@ def recip_q31(d):
 
 
 @triton.jit
+def renorm_shift(l_i, G: tl.constexpr):
+    # bits to shave off acc and l_i so acc << G still fits in int32; shifting
+    # both by the same amount leaves acc/l_i unchanged
+    lmax = tl.max(l_i)
+    return tl.maximum(8 + G - libdevice.clz(lmax), 0)
+
+
+@triton.jit
 def scale_release_idiv(x, alpha, sm_rscale):
     return ((x * alpha) // sm_rscale).to(tl.int32)
 
