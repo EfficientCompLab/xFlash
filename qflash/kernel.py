@@ -8,7 +8,6 @@ from triton.language.extra import libdevice
 from ._math import (ACC_SHIFT, ACC_USE_SHIFT, EXP_USE_SHIFT, KEYS, L_SHIFT,
                     L_USE_SHIFT, USE_CUDA_GRAPH, exp2_i32, get_autotune_config,
                     recip_q31, requantize, scale_release)
-from .kernel_masked import qflash_masked_kernel
 
 
 
@@ -211,7 +210,6 @@ def qflash_forward(
     assert HEAD_DIM_Q == HEAD_DIM_K and HEAD_DIM_K == HEAD_DIM_V
     assert HEAD_DIM_K in {16, 32, 64, 128, 256}
     LOG2E = 1.44269504
-    NEG_INF = -(1 << 20)
 
     if scale is None:
         scale = 1.0 / (HEAD_DIM_Q ** 0.5)
@@ -259,25 +257,7 @@ def qflash_forward(
                 L_SHIFT=L_SHIFT, ACC_SHIFT=ACC_SHIFT,
             )
     else:
-        if attn_mask.dtype == torch.bool:
-            attn_bias = torch.zeros(Z, H, N, N, dtype=torch.int32, device=query.device)
-            attn_bias.masked_fill_(attn_mask.logical_not(), NEG_INF)
-        else:
-            # bias * log2(e) / sm_scale, with mask-out positions overridden to NEG_INF.
-            is_masked = attn_mask < -1e2
-            clipped = attn_mask.masked_fill(is_masked, 0.0)
-            quant = (clipped * LOG2E / sm_scale).round().to(torch.int32)
-            attn_bias = quant.masked_fill(is_masked, NEG_INF).expand(Z, H, N, N).contiguous()
-
-        def kernel():
-            qflash_masked_kernel[grid](
-                query, key, value, o, attn_bias,
-                sm_rscale, exp_M, req_M, l_M, acc_M,
-                *query.stride(), *key.stride(), *value.stride(), *o.stride(), *attn_bias.stride(),
-                Z, H, N_CTX=N, HEAD_DIM=HEAD_DIM_K,
-                EXP_USE_SHIFT=EXP_USE_SHIFT, L_USE_SHIFT=L_USE_SHIFT, ACC_USE_SHIFT=ACC_USE_SHIFT,
-                L_SHIFT=L_SHIFT, ACC_SHIFT=ACC_SHIFT,
-            )
+        raise NotImplementedError("attn_mask support is suspended")
 
     if return_mode == 'latency':
         from .timing import graph_bench
@@ -287,5 +267,5 @@ def qflash_forward(
 
 
 class qflash:
-    kernel = [qflash_kernel, qflash_masked_kernel]
+    kernel = [qflash_kernel]
     forward = qflash_forward
