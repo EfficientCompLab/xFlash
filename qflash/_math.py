@@ -80,6 +80,13 @@ def scale_release_shift(x, alpha, M, SHIFT: tl.constexpr = 16):
 
 
 @triton.jit
+def scale_release_g1(x, alpha, M):
+    # 1 guard bit instead of 6: tolerates |x| < 2^30, so long contexts need no renorm
+    am = alpha * M
+    return libdevice.mulhi(x << 1, am) << 1
+
+
+@triton.jit
 def recip_q31(d):
     # integer-only Q31 reciprocal: Newton-Raphson on |d| normalized to [2^30, 2^31)
     a = tl.abs(d)

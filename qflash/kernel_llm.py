@@ -8,8 +8,8 @@ import triton
 import triton.language as tl
 from triton.language.extra import libdevice
 
-from ._math import (KEYS, exp2_i32, recip_q31, renorm_shift, requantize,
-                    scale_release)
+from ._math import (KEYS, exp2_i32, recip_q31, requantize, scale_release,
+                    scale_release_g1)
 
 LOG2E = 1.44269504
 
@@ -30,8 +30,7 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
            lo, hi, offs_m, offs_n,
            sm_rscale, exp_M, req_M, l_M, acc_M,
            N_CTX: tl.constexpr, BLOCK_N: tl.constexpr,
-           ACC_G: tl.constexpr, LONG_CTX: tl.constexpr,
-           ON_BAND: tl.constexpr):
+           LONG_CTX: tl.constexpr, ON_BAND: tl.constexpr):
     # ON_BAND applies the triangular mask; off-band blocks skip the compare
     NEG_INF = -(1 << 24)
     K_block_ptr = tl.advance(K_block_ptr, (0, lo))
@@ -51,14 +50,13 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
         l_ij = tl.sum(p, 1)
         alpha = exp2_i32(m_i - m_ij, sm_rscale, exp_M)
         l_i = scale_release(l_i, alpha, sm_rscale, l_M, SHIFT=30) + l_ij
-        acc = scale_release(acc, alpha[:, None], sm_rscale, acc_M, SHIFT=30)
+        if LONG_CTX:
+            acc = scale_release_g1(acc, alpha[:, None], acc_M)
+        else:
+            acc = scale_release(acc, alpha[:, None], sm_rscale, acc_M, SHIFT=30)
         v = tl.load(V_block_ptr, boundary_check=(0,), padding_option="zero")
         p = p.to(tl.int8)
         acc = tl.dot(p, v, acc, out_dtype=tl.int32)
-        if LONG_CTX:
-            rs = renorm_shift(l_i, ACC_G)
-            acc = acc >> rs
-            l_i = l_i >> rs
         m_i = m_ij
         V_block_ptr = tl.advance(V_block_ptr, (BLOCK_N, 0))
         K_block_ptr = tl.advance(K_block_ptr, (0, BLOCK_N))
@@ -83,8 +81,9 @@ def qflash_llm_kernel(
     IS_CAUSAL: tl.constexpr = True,
     LONG_CTX: tl.constexpr = False,
 ):
-    tl.static_assert(N_CTX < 2048 or LONG_CTX)
-    ACC_G: tl.constexpr = 6
+    # short: acc<<6 in scale_release needs 127*127*N*64 < 2^31 (N <= 2048)
+    # long: 1 guard bit tolerates l < 2^22, i.e. N <= 2^22/127 (final <<2)
+    tl.static_assert((N_CTX <= 2048) if not LONG_CTX else (N_CTX <= 32768))
     start_m = tl.program_id(0)
     off_z = tl.program_id(1)
     off_h = tl.program_id(2)
@@ -133,19 +132,22 @@ def qflash_llm_kernel(
         acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
                                0, off_hi, offs_m, offs_n,
                                sm_rscale, exp_M, req_M, l_M, acc_M,
-                               N_CTX, BLOCK_N, ACC_G, LONG_CTX, False)
+                               N_CTX, BLOCK_N, LONG_CTX, False)
         acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
                                off_hi, on_hi, offs_m, offs_n,
                                sm_rscale, exp_M, req_M, l_M, acc_M,
-                               N_CTX, BLOCK_N, ACC_G, LONG_CTX, True)
+                               N_CTX, BLOCK_N, LONG_CTX, True)
     else:
         acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
                                0, N_CTX, offs_m, offs_n,
                                sm_rscale, exp_M, req_M, l_M, acc_M,
-                               N_CTX, BLOCK_N, ACC_G, LONG_CTX, False)
+                               N_CTX, BLOCK_N, LONG_CTX, False)
 
     inv_l = recip_q31(l_i)
-    acc = (libdevice.mulhi(acc << 6, inv_l[:, None]) + 16) >> 5
+    if LONG_CTX:
+        acc = (libdevice.mulhi(acc << 2, inv_l[:, None]) + 1) >> 1
+    else:
+        acc = (libdevice.mulhi(acc << 6, inv_l[:, None]) + 16) >> 5
     tl.store(O_block_ptr, acc.to(Out.type.element_ty), boundary_check=(0,))
 
 
@@ -206,7 +208,7 @@ def qflash_llm_forward(
             sm_rscale, exp_M, req_M, l_M, acc_M,
             *qi.stride(), *ki.stride(), *vi.stride(), *o.stride(),
             Z, H, GROUP=GROUP, N_CTX=N, HEAD_DIM=D,
-            IS_CAUSAL=is_causal, LONG_CTX=N >= 2048,
+            IS_CAUSAL=is_causal, LONG_CTX=N > 2048,
         )
 
     if return_mode == 'latency':
