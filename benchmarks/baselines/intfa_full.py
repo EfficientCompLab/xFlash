@@ -14,11 +14,13 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
            BLOCK_M: tl.constexpr, HEAD_DIM: tl.constexpr, BLOCK_N: tl.constexpr,
            STAGE: tl.constexpr, offs_m, offs_n, N_CTX,
            EVEN_CTX: tl.constexpr, PEEL: tl.constexpr):
+    # band edges rounded to BLOCK_N so no key block is split, skipped, or OOB
     if STAGE == 1:
-        lo, hi = 0, start_m * BLOCK_M
+        lo, hi = 0, start_m * BLOCK_M // BLOCK_N * BLOCK_N
     elif STAGE == 2:
-        lo, hi = start_m * BLOCK_M, (start_m + 1) * BLOCK_M
-        lo = tl.multiple_of(lo, BLOCK_M)
+        lo = start_m * BLOCK_M // BLOCK_N * BLOCK_N
+        hi = tl.minimum((start_m + 1) * BLOCK_M, N_CTX)
+        lo = tl.multiple_of(lo, BLOCK_N)
     else:
         lo, hi = 0, N_CTX
     K_block_ptr = tl.advance(K_block_ptr, (0, lo))
