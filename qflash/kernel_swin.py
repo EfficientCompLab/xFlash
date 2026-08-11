@@ -11,7 +11,7 @@ from triton.language.extra import libdevice
 from ._math import KEYS, exp2_i32_shift, recip_q31, requantize, scale_release_shift
 
 LOG2E = 1.44269504
-NEG_INF_I = tl.constexpr(-(1 << 20))
+NEG_INF_I = tl.constexpr(-(1 << 24))
 
 
 def get_swin_config():

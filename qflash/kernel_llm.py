@@ -33,7 +33,7 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
            ACC_G: tl.constexpr, LONG_CTX: tl.constexpr,
            ON_BAND: tl.constexpr):
     # ON_BAND applies the triangular mask; off-band blocks skip the compare
-    NEG_INF = -(1 << 20)
+    NEG_INF = -(1 << 24)
     K_block_ptr = tl.advance(K_block_ptr, (0, lo))
     V_block_ptr = tl.advance(V_block_ptr, (lo, 0))
     for start_n in range(lo, hi, BLOCK_N):
@@ -120,7 +120,7 @@ def qflash_llm_kernel(
 
     offs_m = start_m * BLOCK_M + tl.arange(0, BLOCK_M)
     offs_n = tl.arange(0, BLOCK_N)
-    NEG_INF = -(1 << 20)
+    NEG_INF = -(1 << 24)
     m_i = tl.zeros([BLOCK_M], dtype=tl.int32) + NEG_INF
     l_i = tl.zeros([BLOCK_M], dtype=tl.int32) + 1
     acc = tl.zeros([BLOCK_M, HEAD_DIM], dtype=tl.int32)
@@ -157,6 +157,7 @@ def qflash_llm_forward(
     scale: float | None = None,
     return_mode: str = 'output',
     scales: tuple | None = None,
+    smooth_k: bool = True,
 ):
     Z, H, N, D = query.shape
     H_KV = key.shape[1]
@@ -166,6 +167,11 @@ def qflash_llm_forward(
     if scale is None:
         scale = 1.0 / (D ** 0.5)
     scale = scale * LOG2E
+
+    # softmax(q(k - mean)) == softmax(qk): removing the shared K component is
+    # exact, and it shrinks k_amax so sm_rscale keeps its mantissa resolution
+    if smooth_k:
+        key = key - key.mean(dim=2, keepdim=True)
 
     # calibrated scales avoid the batch-dependent amax and the .item() sync
     if scales is None:

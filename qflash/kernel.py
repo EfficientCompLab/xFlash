@@ -21,7 +21,7 @@ def _causal_inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
                   L_SHIFT: tl.constexpr, ACC_SHIFT: tl.constexpr,
                   ON_BAND: tl.constexpr):
     # ON_BAND applies the triangular mask; off-band blocks skip the compare
-    NEG_INF = -(1 << 20)
+    NEG_INF = -(1 << 24)
     K_block_ptr = tl.advance(K_block_ptr, (0, lo))
     V_block_ptr = tl.advance(V_block_ptr, (lo, 0))
     for start_n in range(lo, hi, BLOCK_N):
@@ -107,7 +107,7 @@ def qflash_kernel(
 
     offs_m = start_m * BLOCK_M + tl.arange(0, BLOCK_M)
     offs_n = tl.arange(0, BLOCK_N)
-    NEG_INF = -(1 << 20)
+    NEG_INF = -(1 << 24)
     acc = tl.zeros([BLOCK_M, HEAD_DIM], dtype=tl.int32)
 
     if EVEN_CTX:

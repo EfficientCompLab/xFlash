@@ -44,8 +44,8 @@ get_autotune_config = get_fast_config if AUTOTUNE_SETTING == "fast" else get_def
 
 @triton.jit
 def exp2_i32_shift(x, x_rscale, exp_M, SHIFT: tl.constexpr = 16):
-    # clamps: a shift >= 32 is UB, and a negative mantissa would yield -1, not 0
-    q = tl.minimum(((x * exp_M) >> SHIFT).to(tl.int32), 31)
+    # clamps: a shift outside [0, 31] is UB, and a negative mantissa would yield -1, not 0
+    q = tl.maximum(tl.minimum(((x * exp_M) >> SHIFT).to(tl.int32), 31), 0)
     r = (x + q * x_rscale).to(tl.int32)
     return (tl.maximum((r >> 1) + x_rscale, 0) >> q).to(tl.int32)
 
