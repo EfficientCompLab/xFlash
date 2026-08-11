@@ -11,24 +11,26 @@ KEYS = ['N_CTX', 'HEAD_DIM']
 
 
 def get_fast_config():
-    configs = []
-    for BM in [32, 64]:
-        for BN in [32, 64]:
-            if BM <= BN:
-                continue
-            for w in [2, 4]:
-                for s in [2, 4]:
-                    configs.append(
-                        triton.Config({'BLOCK_M': BM, 'BLOCK_N': BN}, num_warps=w, num_stages=s)
-                    )
-    return configs
+    return [
+        triton.Config({'BLOCK_M': bm, 'BLOCK_N': bn}, num_warps=w, num_stages=s,
+                      **({'maxnreg': mn} if mn else {}))
+        for bm in [16, 32, 64]
+        for bn in [32, 64, 128]
+        for w in [2, 4]
+        for s in [1, 2, 3, 4]
+        for mn in [None, 192]
+    ]
 
 
 def get_default_config():
-    # autotuned per (N_CTX, HEAD_DIM): small windows favor fewer warps
+    # autotuned per (N_CTX, HEAD_DIM); winners from the RTX 5090 sweep
     return [
         triton.Config({'BLOCK_M': 32, 'BLOCK_N': 32}, num_warps=2, num_stages=2),
         triton.Config({'BLOCK_M': 32, 'BLOCK_N': 32}, num_warps=4, num_stages=3),
+        triton.Config({'BLOCK_M': 16, 'BLOCK_N': 128}, num_warps=4, num_stages=4, maxnreg=192),
+        triton.Config({'BLOCK_M': 32, 'BLOCK_N': 128}, num_warps=4, num_stages=1, maxnreg=192),
+        triton.Config({'BLOCK_M': 64, 'BLOCK_N': 64}, num_warps=4, num_stages=1, maxnreg=96),
+        triton.Config({'BLOCK_M': 64, 'BLOCK_N': 64}, num_warps=2, num_stages=3, maxnreg=192),
     ]
 
 
