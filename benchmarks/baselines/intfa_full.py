@@ -13,7 +13,7 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
            start_m, qk_scale,
            BLOCK_M: tl.constexpr, HEAD_DIM: tl.constexpr, BLOCK_N: tl.constexpr,
            STAGE: tl.constexpr, offs_m, offs_n, N_CTX,
-           PEEL: tl.constexpr):
+           EVEN_CTX: tl.constexpr, PEEL: tl.constexpr):
     if STAGE == 1:
         lo, hi = 0, start_m * BLOCK_M
     elif STAGE == 2:
@@ -26,15 +26,23 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
     V_block_ptr = tl.advance(V_block_ptr, (lo, 0))
 
     if PEEL and STAGE == 3:
-        k = tl.load(K_block_ptr, boundary_check=(1,), padding_option="zero")
-        k_scale = tl.load(K_block_scale_ptr, boundary_check=(0,), padding_option="zero")
-        qk = tl.dot(q, k).to(tl.float32) * q_scale[:, None] * k_scale
-        padding = (offs_m < N_CTX)[:, None] & (offs_n < N_CTX)[None, :]
-        qk = tl.where(padding, qk, -1.0e6)
+        if EVEN_CTX:
+            k = tl.load(K_block_ptr)
+            k_scale = tl.load(K_block_scale_ptr)
+            qk = tl.dot(q, k).to(tl.float32) * q_scale[:, None] * k_scale
+        else:
+            k = tl.load(K_block_ptr, boundary_check=(1,), padding_option="zero")
+            k_scale = tl.load(K_block_scale_ptr, boundary_check=(0,), padding_option="zero")
+            qk = tl.dot(q, k).to(tl.float32) * q_scale[:, None] * k_scale
+            padding = (offs_m < N_CTX)[:, None] & (offs_n < N_CTX)[None, :]
+            qk = tl.where(padding, qk, -1.0e6)
         m_i = tl.max(qk, 1) * qk_scale
         p0 = tl.math.exp2(qk * qk_scale - m_i[:, None])
         l_i = tl.sum(p0, 1)
-        v = tl.load(V_block_ptr, boundary_check=(0,), padding_option="zero")
+        if EVEN_CTX:
+            v = tl.load(V_block_ptr)
+        else:
+            v = tl.load(V_block_ptr, boundary_check=(0,), padding_option="zero")
         p8 = ((p0.to(tl.float16) * 127) + 0.5).to(tl.int8)
         acc = tl.dot(p8, v).to(tl.float32) * v_scale / 127
         V_block_ptr = tl.advance(V_block_ptr, (BLOCK_N, 0))
@@ -44,13 +52,20 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
 
     for start_n in range(lo, hi, BLOCK_N):
         start_n = tl.multiple_of(start_n, BLOCK_N)
-        k = tl.load(K_block_ptr, boundary_check=(1,), padding_option="zero")
-        k_scale = tl.load(K_block_scale_ptr, boundary_check=(0,), padding_option="zero")
+        if EVEN_CTX:
+            k = tl.load(K_block_ptr)
+        else:
+            k = tl.load(K_block_ptr, boundary_check=(1,), padding_option="zero")
+        if EVEN_CTX:
+            k_scale = tl.load(K_block_scale_ptr)
+        else:
+            k_scale = tl.load(K_block_scale_ptr, boundary_check=(0,), padding_option="zero")
         qk = tl.dot(q, k).to(tl.float32)
         qk = qk * q_scale[:, None]
         qk = qk * k_scale
-        padding = (offs_m < N_CTX)[:, None] & ((start_n + offs_n) < N_CTX)[None, :]
-        qk = tl.where(padding, qk, -1.0e6)
+        if not EVEN_CTX:
+            padding = (offs_m < N_CTX)[:, None] & ((start_n + offs_n) < N_CTX)[None, :]
+            qk = tl.where(padding, qk, -1.0e6)
         if STAGE == 2:
             mask = offs_m[:, None] >= (start_n + offs_n[None, :])
             qk = qk * qk_scale + tl.where(mask, 0, -1.0e6)
@@ -65,7 +80,10 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
         alpha = tl.math.exp2(m_i - m_ij)
         l_i = l_i * alpha + l_ij
         acc = acc * alpha[:, None]
-        v = tl.load(V_block_ptr, boundary_check=(0,), padding_option="zero")
+        if EVEN_CTX:
+            v = tl.load(V_block_ptr)
+        else:
+            v = tl.load(V_block_ptr, boundary_check=(0,), padding_option="zero")
         acc = acc + tl.dot(p8, v).to(tl.float32) * v_scale / 127
         m_i = m_ij
         V_block_ptr = tl.advance(V_block_ptr, (BLOCK_N, 0))
@@ -75,6 +93,7 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
 
 
 @triton.autotune(configs=default_configs(), key=KEYS)
+@triton.heuristics({'EVEN_CTX': lambda a: a['N_CTX'] % a['BLOCK_M'] == 0 and a['N_CTX'] % a['BLOCK_N'] == 0})
 @triton.jit
 def intfa_full_kernel(
     Q, K, V, Q_scale, K_scale, V_scale, sm_scale, M, Out,
@@ -88,13 +107,14 @@ def intfa_full_kernel(
     HEAD_DIM: tl.constexpr,
     BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr,
     STAGE: tl.constexpr,
+    EVEN_CTX: tl.constexpr,
     PEEL_FIRST: tl.constexpr,
     STORE_LSE: tl.constexpr,
 ):
     start_m = tl.program_id(0)
-    off_hz = tl.program_id(1)
-    off_z = off_hz // H
-    off_h = off_hz % H
+    off_z = tl.program_id(1)
+    off_h = tl.program_id(2)
+    off_hz = off_z * H + off_h
     z64 = off_z.to(tl.int64)
     h64 = off_h.to(tl.int64)
     q_off = z64 * stride_qz + h64 * stride_qh
@@ -133,8 +153,14 @@ def intfa_full_kernel(
     l_i = tl.zeros([BLOCK_M], dtype=tl.float32) + 1.0
     acc = tl.zeros([BLOCK_M, HEAD_DIM], dtype=tl.float32)
     qk_scale = sm_scale * 1.44269504
-    q = tl.load(Q_block_ptr, boundary_check=(0,), padding_option="zero")
-    q_scale = tl.load(Q_block_scale_ptr, boundary_check=(0,), padding_option="zero")
+    if EVEN_CTX:
+        q = tl.load(Q_block_ptr)
+    else:
+        q = tl.load(Q_block_ptr, boundary_check=(0,), padding_option="zero")
+    if EVEN_CTX:
+        q_scale = tl.load(Q_block_scale_ptr)
+    else:
+        q_scale = tl.load(Q_block_scale_ptr, boundary_check=(0,), padding_option="zero")
     v_scale = tl.load(V_scale + vscl_off)
 
     if STAGE & 1:
@@ -142,20 +168,23 @@ def intfa_full_kernel(
                                q_scale, K_block_scale_ptr, v_scale,
                                start_m, qk_scale,
                                BLOCK_M, HEAD_DIM, BLOCK_N,
-                               4 - STAGE, offs_m, offs_n, N_CTX, PEEL_FIRST)
+                               4 - STAGE, offs_m, offs_n, N_CTX, EVEN_CTX, PEEL_FIRST)
     if STAGE & 2:
         acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
                                q_scale, K_block_scale_ptr, v_scale,
                                start_m, qk_scale,
                                BLOCK_M, HEAD_DIM, BLOCK_N,
-                               2, offs_m, offs_n, N_CTX, PEEL_FIRST)
+                               2, offs_m, offs_n, N_CTX, EVEN_CTX, PEEL_FIRST)
 
     acc = acc / l_i[:, None]
     if STORE_LSE:
         m_i += tl.math.log2(l_i)
         m_ptrs = M + off_hz * N_CTX + offs_m
         tl.store(m_ptrs, m_i, offs_m < N_CTX)
-    tl.store(O_block_ptr, acc.to(Out.type.element_ty), boundary_check=(0,))
+    if EVEN_CTX:
+        tl.store(O_block_ptr, acc.to(Out.type.element_ty))
+    else:
+        tl.store(O_block_ptr, acc.to(Out.type.element_ty), boundary_check=(0,))
 
 
 def forward(query, key, value, *, attn_mask=None, is_causal=False, scale=None,
@@ -180,7 +209,7 @@ def forward(query, key, value, *, attn_mask=None, is_causal=False, scale=None,
     o = torch.empty((Z, H, N, HEAD_DIM), device=query.device, dtype=torch.float16)
     M = torch.empty((Z, H, N), device=query.device, dtype=torch.float32) \
         if store_lse else torch.empty(1, device=query.device, dtype=torch.float32)
-    grid = lambda args: (triton.cdiv(N, args["BLOCK_M"]), Z * H, 1)
+    grid = lambda args: (triton.cdiv(N, args["BLOCK_M"]), Z, H)
 
     def run():
         intfa_full_kernel[grid](
