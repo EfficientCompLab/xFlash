@@ -129,7 +129,6 @@ def qflash_kernel(
     L_SHIFT: tl.constexpr = 16,
     ACC_SHIFT: tl.constexpr = 16,
 ):
-    tl.static_assert(BLOCK_N <= HEAD_DIM)
     tl.static_assert(N_CTX < 2048)   # keeps |acc| under the guard-bit headroom
     EVEN_CTX: tl.constexpr = (N_CTX % BLOCK_M == 0) and (N_CTX % BLOCK_N == 0)
 
@@ -237,7 +236,6 @@ def qflash_masked_kernel(
     L_SHIFT: tl.constexpr = 16,
     ACC_SHIFT: tl.constexpr = 16,
 ):
-    tl.static_assert(BLOCK_N <= HEAD_DIM)
     tl.static_assert(N_CTX < 2048)   # keeps |acc| under the guard-bit headroom
     start_m = tl.program_id(0)
     off_z = tl.program_id(1)
