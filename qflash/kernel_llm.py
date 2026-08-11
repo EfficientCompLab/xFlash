@@ -30,19 +30,28 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
            lo, hi, offs_m, offs_n,
            sm_rscale, exp_M, req_M, l_M, acc_M,
            N_CTX: tl.constexpr, BLOCK_N: tl.constexpr,
-           LONG_CTX: tl.constexpr, ON_BAND: tl.constexpr):
+           LONG_CTX: tl.constexpr, EVEN_CTX: tl.constexpr,
+           ON_BAND: tl.constexpr):
     # ON_BAND applies the triangular mask; off-band blocks skip the compare
     NEG_INF = -(1 << 24)
     K_block_ptr = tl.advance(K_block_ptr, (0, lo))
     V_block_ptr = tl.advance(V_block_ptr, (lo, 0))
     for start_n in range(lo, hi, BLOCK_N):
         start_n = tl.multiple_of(start_n, BLOCK_N)
-        k = tl.load(K_block_ptr, boundary_check=(1,), padding_option="zero")
+        if EVEN_CTX:
+            k = tl.load(K_block_ptr)
+        else:
+            k = tl.load(K_block_ptr, boundary_check=(1,), padding_option="zero")
         qk = tl.dot(q, k, out_dtype=tl.int32)
-        keep = (offs_m < N_CTX)[:, None] & ((start_n + offs_n) < N_CTX)[None, :]
-        if ON_BAND:
-            keep = keep & (offs_m[:, None] >= (start_n + offs_n)[None, :])
-        qk = tl.where(keep, qk, NEG_INF)
+        if EVEN_CTX:
+            if ON_BAND:
+                keep = offs_m[:, None] >= (start_n + offs_n)[None, :]
+                qk = tl.where(keep, qk, NEG_INF)
+        else:
+            keep = (offs_m < N_CTX)[:, None] & ((start_n + offs_n) < N_CTX)[None, :]
+            if ON_BAND:
+                keep = keep & (offs_m[:, None] >= (start_n + offs_n)[None, :])
+            qk = tl.where(keep, qk, NEG_INF)
         m_ij = tl.maximum(m_i, tl.max(qk, 1))
         qk -= m_ij[:, None]
         p = exp2_i32(qk, sm_rscale, exp_M)
@@ -54,7 +63,10 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
             acc = scale_release_g1(acc, alpha[:, None], acc_M)
         else:
             acc = scale_release(acc, alpha[:, None], sm_rscale, acc_M, SHIFT=30)
-        v = tl.load(V_block_ptr, boundary_check=(0,), padding_option="zero")
+        if EVEN_CTX:
+            v = tl.load(V_block_ptr)
+        else:
+            v = tl.load(V_block_ptr, boundary_check=(0,), padding_option="zero")
         p = p.to(tl.int8)
         acc = tl.dot(p, v, acc, out_dtype=tl.int32)
         m_i = m_ij
@@ -64,6 +76,8 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
 
 
 @triton.autotune(configs=get_llm_config(), key=KEYS)
+@triton.heuristics({'EVEN_CTX': lambda a: a['N_CTX'] % a['BLOCK_M'] == 0
+                    and a['N_CTX'] % a['BLOCK_N'] == 0})
 @triton.jit
 def qflash_llm_kernel(
     Q, K, V, Out,
@@ -80,6 +94,7 @@ def qflash_llm_kernel(
     BLOCK_N: tl.constexpr,
     IS_CAUSAL: tl.constexpr = True,
     LONG_CTX: tl.constexpr = False,
+    EVEN_CTX: tl.constexpr = False,
 ):
     # short: acc<<6 in scale_release needs 127*127*N*64 < 2^31 (N <= 2048)
     # long: 1 guard bit tolerates l < 2^22, i.e. N <= 2^22/127 (final <<2)
@@ -123,7 +138,10 @@ def qflash_llm_kernel(
     m_i = tl.zeros([BLOCK_M], dtype=tl.int32) + NEG_INF
     l_i = tl.zeros([BLOCK_M], dtype=tl.int32) + 1
     acc = tl.zeros([BLOCK_M, HEAD_DIM], dtype=tl.int32)
-    q = tl.load(Q_block_ptr, boundary_check=(0,), padding_option="zero")
+    if EVEN_CTX:
+        q = tl.load(Q_block_ptr)
+    else:
+        q = tl.load(Q_block_ptr, boundary_check=(0,), padding_option="zero")
 
     if IS_CAUSAL:
         # band edges rounded to BLOCK_N so no key block is split or skipped
@@ -132,23 +150,26 @@ def qflash_llm_kernel(
         acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
                                0, off_hi, offs_m, offs_n,
                                sm_rscale, exp_M, req_M, l_M, acc_M,
-                               N_CTX, BLOCK_N, LONG_CTX, False)
+                               N_CTX, BLOCK_N, LONG_CTX, EVEN_CTX, False)
         acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
                                off_hi, on_hi, offs_m, offs_n,
                                sm_rscale, exp_M, req_M, l_M, acc_M,
-                               N_CTX, BLOCK_N, LONG_CTX, True)
+                               N_CTX, BLOCK_N, LONG_CTX, EVEN_CTX, True)
     else:
         acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
                                0, N_CTX, offs_m, offs_n,
                                sm_rscale, exp_M, req_M, l_M, acc_M,
-                               N_CTX, BLOCK_N, LONG_CTX, False)
+                               N_CTX, BLOCK_N, LONG_CTX, EVEN_CTX, False)
 
     inv_l = recip_q31(l_i)
     if LONG_CTX:
         acc = (libdevice.mulhi(acc << 2, inv_l[:, None]) + 1) >> 1
     else:
         acc = (libdevice.mulhi(acc << 6, inv_l[:, None]) + 16) >> 5
-    tl.store(O_block_ptr, acc.to(Out.type.element_ty), boundary_check=(0,))
+    if EVEN_CTX:
+        tl.store(O_block_ptr, acc.to(Out.type.element_ty))
+    else:
+        tl.store(O_block_ptr, acc.to(Out.type.element_ty), boundary_check=(0,))
 
 
 def qflash_llm_forward(
@@ -208,7 +229,7 @@ def qflash_llm_forward(
             sm_rscale, exp_M, req_M, l_M, acc_M,
             *qi.stride(), *ki.stride(), *vi.stride(), *o.stride(),
             Z, H, GROUP=GROUP, N_CTX=N, HEAD_DIM=D,
-            IS_CAUSAL=is_causal, LONG_CTX=N > 2048,
+            IS_CAUSAL=is_causal, LONG_CTX=N >= 2048,
         )
 
     if return_mode == 'latency':
