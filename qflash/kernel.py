@@ -347,6 +347,7 @@ def qflash_forward(
     attn_mask: Tensor | None = None,
     scale: float | None = None,
     return_mode: str = 'output',
+    scales: tuple | None = None,
 ):
     HEAD_DIM_Q, HEAD_DIM_K = query.shape[-1], key.shape[-1]
     HEAD_DIM_V = value.shape[-1]
@@ -359,10 +360,19 @@ def qflash_forward(
         scale = 1.0 / (HEAD_DIM_Q ** 0.5)
     scale = scale * LOG2E
 
-    q_scale = query.abs().amax() / torch.iinfo(torch.int8).max
-    k_scale = key.abs().amax() / torch.iinfo(torch.int8).max
-    o_scale = value.abs().amax() / torch.iinfo(torch.int8).max
-    qk_scale = (q_scale * k_scale).item()
+    # Calibrated scales avoid the batch-dependent amax (a sample's output would
+    # change with its batch-mates) and the device sync the .item() forces.
+    if scales is None:
+        q_scale = query.abs().amax() / torch.iinfo(torch.int8).max
+        k_scale = key.abs().amax() / torch.iinfo(torch.int8).max
+        o_scale = value.abs().amax() / torch.iinfo(torch.int8).max
+        qk_scale = (q_scale * k_scale).item()
+    else:
+        qs, ks, vs = scales
+        q_scale = torch.as_tensor(qs, device=query.device, dtype=torch.float32)
+        k_scale = torch.as_tensor(ks, device=query.device, dtype=torch.float32)
+        o_scale = torch.as_tensor(vs, device=query.device, dtype=torch.float32)
+        qk_scale = float(qs) * float(ks)
     sm_scale = scale * qk_scale
 
     # fixed-point bits: host scales by (1 << SHIFT), kernels do >> SHIFT.
