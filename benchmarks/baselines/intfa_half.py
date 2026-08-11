@@ -88,7 +88,6 @@ def intfa_half_kernel(
     PEEL_FIRST: tl.constexpr,
     STORE_LSE: tl.constexpr,
 ):
-    tl.static_assert(BLOCK_N <= HEAD_DIM)
     start_m = tl.program_id(0)
     off_hz = tl.program_id(1)
     off_z = off_hz // H
