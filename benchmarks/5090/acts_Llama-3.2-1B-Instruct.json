@@ -1,0 +1,182 @@
+{
+ "Llama-3.2-1B-Instruct|s512|L0": {
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "seq": 512,
+  "layer": 0,
+  "shape": [
+   1,
+   32,
+   512,
+   64
+  ],
+  "kv_heads": 8,
+  "qflash_dyn": 17.391191482543945,
+  "qflash_dyn_cos": 0.990973711013794,
+  "qflash_cal": 16.8610782623291,
+  "qflash_cal_cos": 0.9897558093070984,
+  "qflash_nosmooth": 16.153789520263672,
+  "fa2": 73.3138427734375,
+  "intfa_half": 34.54154586791992,
+  "intfa_full": 20.73686408996582
+ },
+ "Llama-3.2-1B-Instruct|s512|L8": {
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "seq": 512,
+  "layer": 8,
+  "shape": [
+   1,
+   32,
+   512,
+   64
+  ],
+  "kv_heads": 8,
+  "qflash_dyn": 19.466693878173828,
+  "qflash_dyn_cos": 0.9943755865097046,
+  "qflash_cal": 19.363603591918945,
+  "qflash_cal_cos": 0.9942362308502197,
+  "qflash_nosmooth": 18.41162872314453,
+  "fa2": 73.2704849243164,
+  "intfa_half": 36.666324615478516,
+  "intfa_full": 20.313419342041016
+ },
+ "Llama-3.2-1B-Instruct|s512|L15": {
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "seq": 512,
+  "layer": 15,
+  "shape": [
+   1,
+   32,
+   512,
+   64
+  ],
+  "kv_heads": 8,
+  "qflash_dyn": 16.891368865966797,
+  "qflash_dyn_cos": 0.9897828698158264,
+  "qflash_cal": 17.786418914794922,
+  "qflash_cal_cos": 0.9918239116668701,
+  "qflash_nosmooth": 16.350690841674805,
+  "fa2": 73.34819030761719,
+  "intfa_half": 34.94001770019531,
+  "intfa_full": 21.097116470336914
+ },
+ "Llama-3.2-1B-Instruct|s1024|L0": {
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "seq": 1024,
+  "layer": 0,
+  "shape": [
+   1,
+   32,
+   1024,
+   64
+  ],
+  "kv_heads": 8,
+  "qflash_dyn": 16.378562927246094,
+  "qflash_dyn_cos": 0.9885227084159851,
+  "qflash_cal": 15.991276741027832,
+  "qflash_cal_cos": 0.9874206185340881,
+  "qflash_nosmooth": 15.314770698547363,
+  "fa2": 73.3183364868164,
+  "intfa_half": 34.395023345947266,
+  "intfa_full": 18.421171188354492
+ },
+ "Llama-3.2-1B-Instruct|s1024|L8": {
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "seq": 1024,
+  "layer": 8,
+  "shape": [
+   1,
+   32,
+   1024,
+   64
+  ],
+  "kv_heads": 8,
+  "qflash_dyn": 17.038455963134766,
+  "qflash_dyn_cos": 0.9901196956634521,
+  "qflash_cal": 16.844472885131836,
+  "qflash_cal_cos": 0.9896644353866577,
+  "qflash_nosmooth": 16.018592834472656,
+  "fa2": 73.32966613769531,
+  "intfa_half": 36.95615005493164,
+  "intfa_full": 16.97210693359375
+ },
+ "Llama-3.2-1B-Instruct|s1024|L15": {
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "seq": 1024,
+  "layer": 15,
+  "shape": [
+   1,
+   32,
+   1024,
+   64
+  ],
+  "kv_heads": 8,
+  "qflash_dyn": 15.634404182434082,
+  "qflash_dyn_cos": 0.9863494038581848,
+  "qflash_cal": 15.588555335998535,
+  "qflash_cal_cos": 0.9861657023429871,
+  "qflash_nosmooth": 14.740361213684082,
+  "fa2": 73.41826629638672,
+  "intfa_half": 35.12757110595703,
+  "intfa_full": 18.544023513793945
+ },
+ "Llama-3.2-1B-Instruct|s2048|L0": {
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "seq": 2048,
+  "layer": 0,
+  "shape": [
+   1,
+   32,
+   2048,
+   64
+  ],
+  "kv_heads": 8,
+  "qflash_dyn": 14.977605819702148,
+  "qflash_dyn_cos": 0.9841349124908447,
+  "qflash_cal": 14.883560180664062,
+  "qflash_cal_cos": 0.9837681651115417,
+  "qflash_nosmooth": 14.11308765411377,
+  "fa2": 73.365234375,
+  "intfa_half": 34.66844940185547,
+  "intfa_full": 15.961905479431152
+ },
+ "Llama-3.2-1B-Instruct|s2048|L8": {
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "seq": 2048,
+  "layer": 8,
+  "shape": [
+   1,
+   32,
+   2048,
+   64
+  ],
+  "kv_heads": 8,
+  "qflash_dyn": 14.62743854522705,
+  "qflash_dyn_cos": 0.9826881885528564,
+  "qflash_cal": 14.2179536819458,
+  "qflash_cal_cos": 0.9809023141860962,
+  "qflash_nosmooth": 13.781074523925781,
+  "fa2": 73.39488983154297,
+  "intfa_half": 37.00333786010742,
+  "intfa_full": 14.215731620788574
+ },
+ "Llama-3.2-1B-Instruct|s2048|L15": {
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "seq": 2048,
+  "layer": 15,
+  "shape": [
+   1,
+   32,
+   2048,
+   64
+  ],
+  "kv_heads": 8,
+  "qflash_dyn": 13.727148056030273,
+  "qflash_dyn_cos": 0.9788181185722351,
+  "qflash_cal": 14.31523323059082,
+  "qflash_cal_cos": 0.9816694259643555,
+  "qflash_nosmooth": 13.176292419433594,
+  "fa2": 73.45926666259766,
+  "intfa_half": 35.436824798583984,
+  "intfa_full": 15.946239471435547
+ }
+}

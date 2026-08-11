@@ -1,0 +1,39 @@
+=== [03:20:12] acts qwen3 ===
+s512 L0   (1, 16, 512, 128) qflash dyn  14.53 cal  14.18 | fa2 42.05 intfa_half 12.52 intfa_full 12.51
+s512 L14  (1, 16, 512, 128) qflash dyn   8.32 cal   8.47 | fa2 12.26 intfa_half 12.26 intfa_full 11.22
+s512 L27  (1, 16, 512, 128) qflash dyn   3.06 cal   3.18 | fa2 3.54 intfa_half 3.52 intfa_full 3.22
+s1024 L0   (1, 16, 1024, 128) qflash dyn  13.99 cal  13.91 | fa2 43.30 intfa_half 12.56 intfa_full 12.55
+s1024 L14  (1, 16, 1024, 128) qflash dyn   7.52 cal   7.80 | fa2 12.18 intfa_half 12.18 intfa_full 10.60
+s1024 L27  (1, 16, 1024, 128) qflash dyn   3.00 cal   3.03 | fa2 3.62 intfa_half 3.60 intfa_full 3.22
+s2048 L0   (1, 16, 2048, 128) qflash dyn  12.58 cal  12.23 | fa2 44.26 intfa_half 12.22 intfa_full 12.21
+s2048 L14  (1, 16, 2048, 128) qflash dyn   6.76 cal   6.88 | fa2 12.10 intfa_half 12.09 intfa_full 9.76
+s2048 L27  (1, 16, 2048, 128) qflash dyn   3.15 cal   3.13 | fa2 3.67 intfa_half 3.65 intfa_full 3.19
+=== [03:20:55] acts llama1b ===
+s512 L0   (1, 32, 512, 64) qflash dyn  17.39 cal  16.86 | fa2 73.31 intfa_half 34.54 intfa_full 20.74
+s512 L8   (1, 32, 512, 64) qflash dyn  19.47 cal  19.36 | fa2 73.27 intfa_half 36.67 intfa_full 20.31
+s512 L15  (1, 32, 512, 64) qflash dyn  16.89 cal  17.79 | fa2 73.35 intfa_half 34.94 intfa_full 21.10
+s1024 L0   (1, 32, 1024, 64) qflash dyn  16.38 cal  15.99 | fa2 73.32 intfa_half 34.40 intfa_full 18.42
+s1024 L8   (1, 32, 1024, 64) qflash dyn  17.04 cal  16.84 | fa2 73.33 intfa_half 36.96 intfa_full 16.97
+s1024 L15  (1, 32, 1024, 64) qflash dyn  15.63 cal  15.59 | fa2 73.42 intfa_half 35.13 intfa_full 18.54
+s2048 L0   (1, 32, 2048, 64) qflash dyn  14.98 cal  14.88 | fa2 73.37 intfa_half 34.67 intfa_full 15.96
+s2048 L8   (1, 32, 2048, 64) qflash dyn  14.63 cal  14.22 | fa2 73.39 intfa_half 37.00 intfa_full 14.22
+s2048 L15  (1, 32, 2048, 64) qflash dyn  13.73 cal  14.32 | fa2 73.46 intfa_half 35.44 intfa_full 15.95
+=== [03:21:41] speed b=1 ===
+qwen3    N=512   b=1   qflash    11.162us (확장KV    11.082)  vs intfa_full    12.447us   -10.31%  wins 21/21
+qwen3    N=1024  b=1   qflash    29.630us (확장KV    29.791)  vs intfa_full    32.858us    -9.83%  wins 21/21
+qwen3    N=2048  b=1   qflash    71.636us (확장KV    71.864)  vs intfa_full    79.827us   -10.26%  wins 21/21
+qwen3    N=4096  b=1   qflash   232.123us (확장KV   231.756)  vs intfa_full   254.290us    -8.72%  wins 21/21
+llama8b  N=512   b=1   qflash    16.914us (확장KV    16.896)  vs intfa_full    18.187us    -7.00%  wins 21/21
+llama8b  N=1024  b=1   qflash    42.715us (확장KV    42.694)  vs intfa_full    47.610us   -10.27%  wins 21/21
+llama8b  N=2048  b=1   qflash   121.734us (확장KV   121.696)  vs intfa_full   133.667us    -8.97%  wins 21/21
+llama8b  N=4096  b=1   qflash   424.298us (확장KV   426.731)  vs intfa_full   453.928us    -6.58%  wins 21/21
+llama1b  N=512   b=1   qflash    11.102us (확장KV    11.119)  vs intfa_half    11.014us    +0.87%  wins  0/21
+llama1b  N=1024  b=1   qflash    32.157us (확장KV    32.340)  vs intfa_half    26.053us   +23.46%  wins  0/21
+llama1b  N=2048  b=1   qflash    92.255us (확장KV    94.016)  vs intfa_half    78.306us   +17.72%  wins  0/21
+llama1b  N=4096  b=1   qflash   300.082us (확장KV   300.899)  vs intfa_half   279.676us    +7.29%  wins  0/21
+=== [03:47:59] speed qwen3 b=4 ===
+qwen3    N=512   b=4   qflash    24.904us (확장KV    24.900)  vs intfa_full    27.240us    -8.60%  wins 21/21
+qwen3    N=1024  b=4   qflash    68.488us (확장KV    68.346)  vs intfa_full    74.896us    -8.52%  wins 21/21
+qwen3    N=2048  b=4   qflash   223.487us (확장KV   222.035)  vs intfa_full   244.263us    -8.51%  wins 21/21
+qwen3    N=4096  b=4   qflash   812.106us (확장KV   824.746)  vs intfa_full   881.999us    -7.91%  wins 21/21
+=== [04:07:31] done ===
