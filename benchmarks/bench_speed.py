@@ -92,11 +92,17 @@ def main():
     ap.add_argument('--equalize', action='store_true',
                     help='give the baselines peel_first=True, store_lse=False')
     ap.add_argument('--reps', type=int, default=31)
-    ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), 'bench_speed.json'))
+    ap.add_argument('--out', default=None)
     args = ap.parse_args()
 
     eq = {'peel_first': True, 'store_lse': False} if args.equalize else {}
-    results = {}
+    if args.out is None:
+        # results are keyed by GPU so runs on other hardware get their own folder
+        dev = ''.join(c for c in torch.cuda.get_device_name(0).split()[-1] if c.isalnum())
+        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), dev)
+        os.makedirs(d, exist_ok=True)
+        args.out = os.path.join(d, 'bench_speed_eq.json' if args.equalize else 'bench_speed.json')
+    results = json.load(open(args.out)) if os.path.exists(args.out) else {}
     for w in args.workloads.split(','):
         label, Z0, H, N, D = WORKLOADS[w.strip()]
         for batch in [int(b) for b in args.batches.split(',')]:

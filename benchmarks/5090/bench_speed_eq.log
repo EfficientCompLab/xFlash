@@ -1,0 +1,14 @@
+A1 ViT-T   b=1    qflash    2.663us  vs intfa_full    2.994us   -11.04%  wins 31/31
+A1 ViT-T   b=128  qflash   23.836us  vs intfa_full   26.521us   -10.15%  wins 31/31
+A2 ViT-S   b=1    qflash    2.705us  vs intfa_full    3.088us   -12.42%  wins 31/31
+A2 ViT-S   b=128  qflash   45.593us  vs intfa_half   50.435us    -9.61%  wins 31/31
+A3 ViT-B   b=1    qflash    2.910us  vs intfa_full    3.270us   -11.05%  wins 31/31
+A3 ViT-B   b=128  qflash   89.137us  vs intfa_full  103.293us   -13.68%  wins 31/31
+A4 Swin-1  b=1    qflash    1.980us  vs intfa_half    1.900us    +4.16%  wins  0/31
+A4 Swin-1  b=128  qflash   89.901us  vs intfa_full  128.741us   -30.10%  wins 31/31
+A5 Swin-2  b=1    qflash    1.538us  vs intfa_half    1.594us    -3.55%  wins 31/31
+A5 Swin-2  b=128  qflash   35.135us  vs intfa_full   45.938us   -23.52%  wins 31/31
+A6 Swin-3  b=1    qflash    1.411us  vs intfa_half    1.473us    -4.22%  wins 31/31
+A6 Swin-3  b=128  qflash   18.024us  vs intfa_half   18.468us    -2.40%  wins 31/31
+A7 Swin-4  b=1    qflash    1.333us  vs intfa_half    1.457us    -8.46%  wins 31/31
+A7 Swin-4  b=128  qflash    9.666us  vs intfa_half    9.811us    -1.49%  wins 31/31

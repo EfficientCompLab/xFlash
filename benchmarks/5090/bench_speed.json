@@ -1,0 +1,156 @@
+{
+ "A1|b1": {
+  "q_us": 2.661,
+  "r_us": 3.155,
+  "pct": -15.61,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A1",
+  "label": "ViT-T",
+  "batch": 1,
+  "rival": "intfa_full"
+ },
+ "A1|b128": {
+  "q_us": 23.819,
+  "r_us": 27.363,
+  "pct": -12.95,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A1",
+  "label": "ViT-T",
+  "batch": 128,
+  "rival": "intfa_full"
+ },
+ "A2|b1": {
+  "q_us": 2.704,
+  "r_us": 3.258,
+  "pct": -16.99,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A2",
+  "label": "ViT-S",
+  "batch": 1,
+  "rival": "intfa_full"
+ },
+ "A2|b128": {
+  "q_us": 45.417,
+  "r_us": 51.332,
+  "pct": -11.53,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A2",
+  "label": "ViT-S",
+  "batch": 128,
+  "rival": "intfa_half"
+ },
+ "A3|b1": {
+  "q_us": 2.902,
+  "r_us": 3.394,
+  "pct": -14.46,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A3",
+  "label": "ViT-B",
+  "batch": 1,
+  "rival": "intfa_full"
+ },
+ "A3|b128": {
+  "q_us": 88.745,
+  "r_us": 106.166,
+  "pct": -16.24,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A3",
+  "label": "ViT-B",
+  "batch": 128,
+  "rival": "intfa_full"
+ },
+ "A4|b1": {
+  "q_us": 1.98,
+  "r_us": 1.986,
+  "pct": -0.23,
+  "wins": 29,
+  "reps": 31,
+  "workload": "A4",
+  "label": "Swin-1",
+  "batch": 1,
+  "rival": "intfa_half"
+ },
+ "A4|b128": {
+  "q_us": 89.932,
+  "r_us": 133.022,
+  "pct": -32.33,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A4",
+  "label": "Swin-1",
+  "batch": 128,
+  "rival": "intfa_full"
+ },
+ "A5|b1": {
+  "q_us": 1.539,
+  "r_us": 1.647,
+  "pct": -6.49,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A5",
+  "label": "Swin-2",
+  "batch": 1,
+  "rival": "intfa_half"
+ },
+ "A5|b128": {
+  "q_us": 35.136,
+  "r_us": 48.029,
+  "pct": -26.85,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A5",
+  "label": "Swin-2",
+  "batch": 128,
+  "rival": "intfa_full"
+ },
+ "A6|b1": {
+  "q_us": 1.413,
+  "r_us": 1.579,
+  "pct": -10.5,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A6",
+  "label": "Swin-3",
+  "batch": 1,
+  "rival": "intfa_half"
+ },
+ "A6|b128": {
+  "q_us": 18.036,
+  "r_us": 19.747,
+  "pct": -8.68,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A6",
+  "label": "Swin-3",
+  "batch": 128,
+  "rival": "intfa_half"
+ },
+ "A7|b1": {
+  "q_us": 1.33,
+  "r_us": 1.533,
+  "pct": -13.19,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A7",
+  "label": "Swin-4",
+  "batch": 1,
+  "rival": "fa2"
+ },
+ "A7|b128": {
+  "q_us": 9.691,
+  "r_us": 10.721,
+  "pct": -9.6,
+  "wins": 31,
+  "reps": 31,
+  "workload": "A7",
+  "label": "Swin-4",
+  "batch": 128,
+  "rival": "intfa_half"
+ }
+}
