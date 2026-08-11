@@ -1,9 +1,5 @@
-# INT-FlashAttention, full INT8 (QK and PV), per-token Q/K scales,
-# per-(batch, head) V scale.
+# INT-FlashAttention (full INT8), per-token Q/K and per-(batch, head) V scales.
 # Reference: https://github.com/INT-FlashAttention2024/INT-FlashAttention
-#            (flash_atten_full_int8.py)
-# Changes vs the published form: per-tensor base offsets, unified forward
-# signature, PEEL_FIRST / STORE_LSE switches.
 import torch
 import triton
 import triton.language as tl

@@ -31,8 +31,7 @@ def qflash_masked_kernel(
     start_m = tl.program_id(0)
     off_z = tl.program_id(1)
     off_h = tl.program_id(2)
-    # Q/K/V/Out may have different layouts (e.g. permuted views next to a
-    # contiguous tensor), so each base offset must use its own strides.
+    # each tensor's base offset uses its own strides (layouts may differ)
     z64 = off_z.to(tl.int64)
     h64 = off_h.to(tl.int64)
     q_off = z64 * stride_qz + h64 * stride_qh

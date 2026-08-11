@@ -5,5 +5,5 @@ __all__ = ["qflash"]
 try:
     from .attention import QAttention, QWindowAttention, patch_attention
     __all__ += ["QAttention", "QWindowAttention", "patch_attention"]
-except ImportError:   # timm is optional; the kernels do not need it
+except ImportError:   # timm is optional
     pass

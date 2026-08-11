@@ -1,6 +1,4 @@
-# FlashAttention-2, FP16, Triton (after the Triton fused-attention tutorial).
-# Changes vs the published form: per-tensor base offsets (Q/K/V/Out strides may
-# differ), unified forward signature, PEEL_FIRST / STORE_LSE switches.
+# FlashAttention-2 (FP16) Triton baseline with PEEL_FIRST / STORE_LSE switches.
 import torch
 import triton
 import triton.language as tl

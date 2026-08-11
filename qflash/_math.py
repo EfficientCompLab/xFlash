@@ -72,9 +72,7 @@ def requantize(x, req_M, SHIFT: tl.constexpr = 16):
 
 @triton.jit
 def scale_release_shift(x, alpha, M, SHIFT: tl.constexpr = 16):
-    # alpha * M <= 1 << SHIFT fits in int32, so the rescale is just a mulhi.
-    # The G guard bits are load-bearing: without them the high word floors and
-    # biases small l_i (SQNR 32 -> 6 dB).
+    # mulhi rescale; the G guard bits prevent floor bias on small l_i (SQNR 32 -> 6 dB)
     G: tl.constexpr = 36 - SHIFT
     am = alpha * M
     return (libdevice.mulhi(x << G, am) + 8) >> 4
@@ -82,9 +80,7 @@ def scale_release_shift(x, alpha, M, SHIFT: tl.constexpr = 16):
 
 @triton.jit
 def recip_q31(d):
-    # Q31 reciprocal, integer-only: a `//` compiles to I2F/MUFU.RCP/F2I.
-    # Newton-Raphson on |d| normalized to [2^30, 2^31); the sign is restored at
-    # the end because l goes non-positive when requantize saturates.
+    # integer-only Q31 reciprocal: Newton-Raphson on |d| normalized to [2^30, 2^31)
     a = tl.abs(d)
     s = tl.maximum(tl.minimum(libdevice.clz(a) - 1, 29), 0)   # abs(INT_MIN) stays negative
     dn = a << s

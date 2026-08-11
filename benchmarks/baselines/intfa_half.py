@@ -1,8 +1,5 @@
-# INT-FlashAttention, INT8 QK / FP16 PV, per-token scales.
+# INT-FlashAttention (INT8 QK, FP16 PV), per-token scales.
 # Reference: https://github.com/INT-FlashAttention2024/INT-FlashAttention
-#            (flash_atten_int8.py)
-# Changes vs the published form: per-tensor base offsets, unified forward
-# signature, PEEL_FIRST / STORE_LSE switches.
 import torch
 import triton
 import triton.language as tl

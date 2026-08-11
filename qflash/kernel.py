@@ -37,8 +37,7 @@ def qflash_kernel(
     start_m = tl.program_id(0)
     off_z = tl.program_id(1)
     off_h = tl.program_id(2)
-    # Q/K/V/Out may have different layouts (e.g. permuted views next to a
-    # contiguous tensor), so each base offset must use its own strides.
+    # each tensor's base offset uses its own strides (layouts may differ)
     z64 = off_z.to(tl.int64)
     h64 = off_h.to(tl.int64)
     q_off = z64 * stride_qz + h64 * stride_qh
@@ -77,9 +76,7 @@ def qflash_kernel(
     else:
         q = tl.load(Q_block_ptr, boundary_check=(0,), padding_option="zero")
 
-    # First block peeled: m_i is still NEG_INF there, so alpha is 0 and both
-    # rescales operate on zeros. For N_CTX <= BLOCK_N it is the only block,
-    # and the whole online-softmax fixup disappears.
+    # first block peeled: m_i is NEG_INF there, so both rescales act on zeros
     if EVEN_CTX:
         k = tl.load(K_block_ptr)
     else:
@@ -88,7 +85,7 @@ def qflash_kernel(
     if not EVEN_CTX:
         padding = (offs_m < N_CTX)[:, None] & (offs_n < N_CTX)[None, :]
         qk = tl.where(padding, qk, NEG_INF)
-    # maximum(., NEG_INF) keeps the clamp the unpeeled loop got from m_i's init
+    # keep the NEG_INF clamp the loop got from m_i's old init
     m_i = tl.maximum(tl.max(qk, 1), NEG_INF)
     qk -= m_i[:, None]
     p = exp2_i32(qk, sm_rscale, exp_M, USE_SHIFT=EXP_USE_SHIFT)
@@ -160,8 +157,7 @@ def qflash_forward(
         scale = 1.0 / (HEAD_DIM_Q ** 0.5)
     scale = scale * LOG2E
 
-    # Calibrated scales avoid the batch-dependent amax (a sample's output would
-    # change with its batch-mates) and the device sync the .item() forces.
+    # calibrated scales avoid the batch-dependent amax and the .item() sync
     if scales is None:
         q_scale = query.abs().amax() / torch.iinfo(torch.int8).max
         k_scale = key.abs().amax() / torch.iinfo(torch.int8).max

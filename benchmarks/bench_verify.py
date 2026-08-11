@@ -1,6 +1,4 @@
-# Regression check for benchmarks/baselines: bitwise equivalence against the
-# implementations every published number was measured with, plus the two cases
-# the rewrite fixes (mixed strides, causal).
+# Regression check: bitwise match vs the published implementations, plus mixed-stride and causal cases.
 import importlib
 import importlib.util
 import sys
