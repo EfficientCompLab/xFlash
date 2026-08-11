@@ -1,0 +1,77 @@
+{
+ "L0": {
+  "layer": 0,
+  "shape": [
+   1,
+   32,
+   512,
+   64
+  ],
+  "q_amax": 22.640625,
+  "q_head_spread": 3.205078125,
+  "q_tensor_sqnr": 30.45748519897461,
+  "k_amax": 13.453125,
+  "k_head_spread": 2.0859375,
+  "k_tensor_sqnr": 35.620277404785156,
+  "v_amax": 0.88330078125,
+  "v_head_spread": 2.89453125,
+  "v_tensor_sqnr": 32.446231842041016,
+  "stage_inputs": 24.011194229125977,
+  "stage_inputs_out8": 19.8299503326416,
+  "stage_kernel": 17.391191482543945,
+  "stage_kernel_nosmooth": 16.153789520263672,
+  "stage_perhead": 27.981489181518555,
+  "stage_perhead_out8": 24.148740768432617,
+  "fp16_ceiling": 73.36206817626953
+ },
+ "L8": {
+  "layer": 8,
+  "shape": [
+   1,
+   32,
+   512,
+   64
+  ],
+  "q_amax": 9.921875,
+  "q_head_spread": 2.19140625,
+  "q_tensor_sqnr": 35.67863464355469,
+  "k_amax": 16.703125,
+  "k_head_spread": 1.4912109375,
+  "k_tensor_sqnr": 37.539573669433594,
+  "v_amax": 1.771484375,
+  "v_head_spread": 1.4560546875,
+  "v_tensor_sqnr": 37.152679443359375,
+  "stage_inputs": 29.29251480102539,
+  "stage_inputs_out8": 27.203271865844727,
+  "stage_kernel": 19.466693878173828,
+  "stage_kernel_nosmooth": 18.41162872314453,
+  "stage_perhead": 31.297649383544922,
+  "stage_perhead_out8": 29.028125762939453,
+  "fp16_ceiling": 73.34049987792969
+ },
+ "L15": {
+  "layer": 15,
+  "shape": [
+   1,
+   32,
+   512,
+   64
+  ],
+  "q_amax": 15.890625,
+  "q_head_spread": 2.822265625,
+  "q_tensor_sqnr": 33.32546615600586,
+  "k_amax": 20.46875,
+  "k_head_spread": 2.083984375,
+  "k_tensor_sqnr": 35.18723678588867,
+  "v_amax": 3.85546875,
+  "v_head_spread": 2.248046875,
+  "v_tensor_sqnr": 36.01805114746094,
+  "stage_inputs": 26.792190551757812,
+  "stage_inputs_out8": 24.606433868408203,
+  "stage_kernel": 16.891368865966797,
+  "stage_kernel_nosmooth": 16.350690841674805,
+  "stage_perhead": 30.108158111572266,
+  "stage_perhead_out8": 27.730714797973633,
+  "fp16_ceiling": 73.44294738769531
+ }
+}

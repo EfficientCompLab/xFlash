@@ -67,7 +67,8 @@ def exp2_i32(x, x_rscale, exp_M, SHIFT: tl.constexpr = 16, USE_SHIFT: tl.constex
 
 @triton.jit
 def requantize(x, req_M, SHIFT: tl.constexpr = 16):
-    return ((x * req_M + (1 << (SHIFT - 1))) >> SHIFT).to(tl.int8)
+    # saturate: small sm_rscale can push the top probability past 127 (int8 wrap)
+    return tl.minimum((x * req_M + (1 << (SHIFT - 1))) >> SHIFT, 127).to(tl.int8)
 
 
 @triton.jit
