@@ -1,0 +1,26 @@
+{
+ "Llama-3.2-1B-Instruct|short-fact": {
+  "prompt_tokens": 43,
+  "sdpa": "The three primary colors of light are:\n\n1. Red\n2. Blue\n3. Yellow",
+  "qflash": "The three primary colors of light are:\n\n1. Red\n2. Blue\n3. Yellow",
+  "qflash_first_diff": -1,
+  "intfa_full": "The three primary colors of light are:\n\n1. Red\n2. Blue\n3. Yellow",
+  "intfa_full_first_diff": -1
+ },
+ "Llama-3.2-1B-Instruct|reasoning": {
+  "prompt_tokens": 63,
+  "sdpa": "To find the number of sheep the farmer has left, we need to subtract the number of sheep that ran away from the total number of sheep.\n\n17 (total sheep) - 9 (sheep that ran away) = 8\n\nSo, the farmer has 8 sheep left.",
+  "qflash": "To find the number of sheep the farmer has left, we need to subtract the number of sheep that ran away from the total number of sheep.\n\nTotal sheep = 17\nSheep that ran away = 9\n\nNumber of sheep left = Total sheep - Sheep that ran away\n= 17 - 9\n= 8\n\nThe farmer has 8 sheep left.",
+  "qflash_first_diff": 29,
+  "intfa_full": "To find the number of sheep the farmer has left, we need to subtract the number of sheep that ran away from the total number of sheep.\n\n17 (total sheep) - 9 (sheep that ran away) = 8\n\nSo, the farmer has 8 sheep left.",
+  "intfa_full_first_diff": -1
+ },
+ "Llama-3.2-1B-Instruct|long-context": {
+  "prompt_tokens": 248,
+  "sdpa": "According to the passage, it was James Watt's improvements to steam power that freed factories from dependence on water wheels.",
+  "qflash": "The passage doesn't explicitly state that steam power freed factories from dependence on water wheels. It mentions that steam power, improved by James Watt, allowed factories to be built anywhere, but it doesn't directly state that it freed factories from dependence on water wheels.",
+  "qflash_first_diff": 0,
+  "intfa_full": "The passage doesn't explicitly state that steam power freed factories from dependence on water wheels. It mentions that steam power, improved by James Watt, allowed factories to be built anywhere, but it doesn't directly state that it freed factories from dependence on water wheels.",
+  "intfa_full_first_diff": 0
+ }
+}

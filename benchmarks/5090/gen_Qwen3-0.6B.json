@@ -1,0 +1,26 @@
+{
+ "Qwen3-0.6B|short-fact": {
+  "prompt_tokens": 19,
+  "sdpa": "The three primary colors of light are **red, blue, and yellow**. These colors are used in the traditional color theory of the arts and science, and they are fundamental to the way light interacts with the human eye.",
+  "qflash": "The three primary colors of light are **red, blue, and yellow**. These colors are used in the traditional color theory of art and design to create secondary colors when combined. They are also the foundation of the **RGB color model**, which is used in digital displays and imaging.",
+  "qflash_first_diff": 26,
+  "intfa_full": "The three primary colors of light are **red, blue, and green**. These colors are used in the traditional color theory of the arts and science, and they form the basis of the additive color model used in painting, photography, and digital displays.",
+  "intfa_full_first_diff": 13
+ },
+ "Qwen3-0.6B|reasoning": {
+  "prompt_tokens": 40,
+  "sdpa": "The farmer has **17 sheep**, and **all but 9** run away. That means **9 sheep** are still with the farmer.\n\nSo, the answer is: **9 sheep**.",
+  "qflash": "The farmer originally has **17 sheep**, and **all but 9** run away. That means **9 sheep** are still **not** present.\n\nSo, the farmer has **17 - 9 = 8** sheep left.\n\n**Answer: 8 sheep**.",
+  "qflash_first_diff": 2,
+  "intfa_full": "The farmer has **17 sheep**, and **all but 9 run away**. This means **9 sheep have gone** and **8 remain**.\n\nSo, the farmer has **8 sheep left**.\n\n**Answer:** 8",
+  "intfa_full_first_diff": 14
+ },
+ "Qwen3-0.6B|long-context": {
+  "prompt_tokens": 235,
+  "sdpa": "The answer is: **Steam power**.",
+  "qflash": "The answer is: **Steam power**.",
+  "qflash_first_diff": -1,
+  "intfa_full": "The answer is: **Steam power**.",
+  "intfa_full_first_diff": -1
+ }
+}
