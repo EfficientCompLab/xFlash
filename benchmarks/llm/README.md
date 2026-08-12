@@ -121,6 +121,28 @@ dynamic scales within ~0.4 dB everywhere (batch-invariant deployment at no
 accuracy cost). Remaining gap to intfa on mid layers is scale granularity
 (per-tensor vs per-token), the identified extension.
 
+End-to-end quality (`ppl_llm.py`): WikiText-2 test perplexity with all
+prefill self-attention routed through each kernel (fa2 matching sdpa to
+4 decimal places validates the routing harness):
+
+| backend | Qwen3-0.6B | Llama-3.2-1B-Instruct |
+|---|---|---|
+| sdpa fp16 | 21.02 | 13.01 |
+| fa2 (harness control) | 21.02 | 13.01 |
+| intfa_full (per-token, fp softmax) | 20.71 | 13.13 |
+| intfa_half | 21.46 | 13.02 |
+| **qflash (dynamic)** | 22.56 (+7.3%) | 13.43 (+3.2%) |
+| **qflash (calibrated static)** | 22.77 (+8.3%) | 13.48 (+3.6%) |
+
+Honest reading: the fully-integer path costs +3.2% (Llama) / +7.3%
+(Qwen3) relative perplexity end-to-end, while the per-token-scale fp-softmax
+baselines sit within ±2% of fp16. The gap is the per-tensor scale
+granularity plus the int8-P/int8-output grids — the same factors the
+stage-wise decomposition isolates — and per-token K scales inside the
+integer softmax are the identified follow-up. Static calibrated scales add
+only +0.3–1.0%p over dynamic while making outputs batch-invariant and
+CUDA-graph capturable.
+
 ## Decode: design analysis
 
 Decode attends one query token (M=1) against the KV cache.

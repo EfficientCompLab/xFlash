@@ -1,0 +1,38 @@
+{
+ "sdpa": {
+  "ppl": 21.024,
+  "routed_calls": 0,
+  "chunk": 2048,
+  "n_chunks": 145
+ },
+ "qflash": {
+  "ppl": 22.5613,
+  "routed_calls": 4060,
+  "chunk": 2048,
+  "n_chunks": 145
+ },
+ "qflash_cal": {
+  "ppl": 22.7722,
+  "routed_calls": 4060,
+  "chunk": 2048,
+  "n_chunks": 145
+ },
+ "intfa_full": {
+  "ppl": 20.7147,
+  "routed_calls": 4060,
+  "chunk": 2048,
+  "n_chunks": 145
+ },
+ "fa2": {
+  "ppl": 21.0241,
+  "routed_calls": 4060,
+  "chunk": 2048,
+  "n_chunks": 145
+ },
+ "intfa_half": {
+  "ppl": 21.4563,
+  "routed_calls": 4060,
+  "chunk": 2048,
+  "n_chunks": 145
+ }
+}
