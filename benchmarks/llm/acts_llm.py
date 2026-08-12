@@ -99,6 +99,10 @@ def main():
             row['qflash_cal_cos'] = cossim(o, ref)
             o = qflash_llm.forward(q, k, v, is_causal=True, smooth_k=False)
             row['qflash_nosmooth'] = sqnr(o, ref)
+            o = qflash_llm.forward(q, k, v, is_causal=True, granularity='head')
+            row['qflash_head'] = sqnr(o, ref)
+            o = qflash_llm.forward(q, k, v, is_causal=True, granularity='block')
+            row['qflash_block'] = sqnr(o, ref)
             for nm, mod in ALL.items():
                 try:
                     o = mod.forward(q, ke, ve, is_causal=True, return_mode='output')
@@ -107,7 +111,8 @@ def main():
                     row[nm] = None
             results[f'{a.model.split("/")[-1]}|s{seq}|L{li}'] = row
             print(f's{seq} L{li:<3} {tuple(q.shape)} qflash dyn {row["qflash_dyn"]:6.2f} '
-                  f'cal {row["qflash_cal"]:6.2f} | ' +
+                  f'cal {row["qflash_cal"]:6.2f} head {row["qflash_head"]:6.2f} '
+                  f'blk {row["qflash_block"]:6.2f} | ' +
                   ' '.join(f'{n} {row[n]:.2f}' if row[n] else f'{n} -' for n in ALL),
                   flush=True)
             json.dump(results, open(a.out, 'w'), indent=1)

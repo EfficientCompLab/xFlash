@@ -34,5 +34,17 @@
   "routed_calls": 2256,
   "chunk": 2048,
   "n_chunks": 141
+ },
+ "qflash_head": {
+  "ppl": 13.354,
+  "routed_calls": 2256,
+  "chunk": 2048,
+  "n_chunks": 141
+ },
+ "qflash_block": {
+  "ppl": 13.3559,
+  "routed_calls": 2256,
+  "chunk": 2048,
+  "n_chunks": 141
  }
 }

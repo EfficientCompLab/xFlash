@@ -34,8 +34,10 @@ def make_router(fn, calls=None):
 
 
 def backend_fn(name, cal=None, layer_ctr=None):
-    if name == 'qflash':
-        return lambda q, k, v, s: qflash_llm.forward(q, k, v, is_causal=True, scale=s)
+    if name in ('qflash', 'qflash_head', 'qflash_block'):
+        gr = name.split('_')[1] if '_' in name else 'tensor'
+        return lambda q, k, v, s: qflash_llm.forward(q, k, v, is_causal=True,
+                                                     scale=s, granularity=gr)
     if name == 'qflash_cal':
         def f(q, k, v, s):
             i = layer_ctr[0]

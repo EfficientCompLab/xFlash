@@ -35,6 +35,15 @@ not from integer arithmetic, so it is a different paper section.
 - **Calibrated scales** (`scales=(q_s, k_s, v_s)`): static scales make
   outputs batch-invariant bit-for-bit, avoid the `.item()` sync, and keep the
   forward CUDA-graph capturable. Calibration must use smoothed K.
+- **Scale granularity ladder** (`granularity='tensor'|'head'|'block'`): the
+  five softmax constants live in a per-(z, h) int32 table the CTA loads, so
+  per-head Q/K/V scales cost nothing extra ('tensor' fills the table with one
+  value and stays bitwise-identical to the scalar-constant kernel). 'block'
+  additionally quantizes K per 128-token block and folds each block back onto
+  the per-head grid inside the kernel with one integer rescale —
+  `mulhi(qk<<1, R)`, `R = round(s_b/s_ref·2^31)` — so column-blockwise K
+  scales coexist with the single-grid integer softmax. All three modes are
+  integer-only at the SASS level (13 compiled variants, 0 float).
 
 ## What LLM operands exposed (fixes now in the kernels)
 
@@ -131,17 +140,21 @@ prefill self-attention routed through each kernel (fa2 matching sdpa to
 | fa2 (harness control) | 21.02 | 13.01 |
 | intfa_full (per-token, fp softmax) | 20.71 | 13.13 |
 | intfa_half | 21.46 | 13.02 |
-| **qflash (dynamic)** | 22.56 (+7.3%) | 13.43 (+3.2%) |
-| **qflash (calibrated static)** | 22.77 (+8.3%) | 13.48 (+3.6%) |
+| qflash tensor (dynamic) | 22.56 (+7.3%) | 13.43 (+3.2%) |
+| qflash tensor (calibrated static) | 22.77 (+8.3%) | 13.48 (+3.6%) |
+| qflash head | 21.10 (+0.4%) | 13.35 (+2.6%) |
+| **qflash block** | **20.90 (−0.6%)** | 13.36 (+2.6%) |
 
-Honest reading: the fully-integer path costs +3.2% (Llama) / +7.3%
-(Qwen3) relative perplexity end-to-end, while the per-token-scale fp-softmax
-baselines sit within ±2% of fp16. The gap is the per-tensor scale
-granularity plus the int8-P/int8-output grids — the same factors the
-stage-wise decomposition isolates — and per-token K scales inside the
-integer softmax are the identified follow-up. Static calibrated scales add
-only +0.3–1.0%p over dynamic while making outputs batch-invariant and
-CUDA-graph capturable.
+The granularity ladder closes the end-to-end gap: on Qwen3, 'block' lands
+*below* the fp16 baseline (quantization acting as mild regularization, as
+intfa_full also shows), from +7.3% at per-tensor. Per-layer SQNR at s2048
+moves 12.6→15.9 (L0), 6.8→8.7 (L14) on Qwen3 and matches or beats
+per-token intfa_full on every Llama layer. Llama's residual +2.6% is not a
+granularity effect (head ≈ block there) — the remaining term is the int8-P
+tail truncation, the identified follow-up. Kernel cost of 'block' is
++3.1–5.2%, which keeps the tuned paired duel a clean win: −3.3% (N=2048)
+and −1.7% (N=4096) vs intfa_full, 21/21. 'tensor' remains the default for
+bitwise continuity with the ViT kernels; use 'block' for LLM deployment.
 
 ## Decode: design analysis
 
@@ -173,11 +186,14 @@ into the M dimension of the MMA tile (M=GROUP instead of 1): the cache is
 read once per group instead of once per head, and tile utilization improves
 by GROUP×. This falls out of the same `GROUP` constexpr used in prefill.
 
-**Open problem: scale granularity.** A production int8 KV cache quantizes
-per token at append time, which also solves the attention-sink outlier
-without smoothing — but per-token K scales make the logit scale
-column-dependent, and the single-`sm_rscale` integer softmax assumes one
-uniform logit scale. Candidate resolutions: (a) requantize per key block to
-the block amax (block-uniform logit scale), or (b) per-tensor cache scale
-with K smoothing at append time, which prefill validates. This is the open
-research question for the decode extension.
+**Scale granularity — resolved for prefill, reusable for decode.** A
+production int8 KV cache quantizes per token at append time, but per-token
+K scales make the logit scale column-dependent while the single-`sm_rscale`
+integer softmax assumes one uniform grid. The prefill kernel now resolves
+this with per-128-token-block K scales folded back onto the per-head grid
+by an in-kernel integer rescale (`granularity='block'`, see above) — the
+same mechanism transfers to decode directly: quantize cache blocks at
+append time and store one `R` per block. What remains open for decode is
+only the block size / accuracy trade-off at cache-append granularity, plus
+the int8-P tail truncation that the perplexity results identify as the last
+quality term.

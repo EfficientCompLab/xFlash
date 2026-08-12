@@ -26,12 +26,12 @@ def get_llm_config():
 
 
 @triton.jit
-def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
+def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr, KR_base,
            lo, hi, offs_m, offs_n,
            sm_rscale, exp_M, req_M, l_M, acc_M,
            N_CTX: tl.constexpr, BLOCK_N: tl.constexpr,
            LONG_CTX: tl.constexpr, EVEN_CTX: tl.constexpr,
-           ON_BAND: tl.constexpr):
+           PER_BLOCK_K: tl.constexpr, ON_BAND: tl.constexpr):
     # ON_BAND applies the triangular mask; off-band blocks skip the compare
     NEG_INF = -(1 << 24)
     K_block_ptr = tl.advance(K_block_ptr, (0, lo))
@@ -43,6 +43,11 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
         else:
             k = tl.load(K_block_ptr, boundary_check=(1,), padding_option="zero")
         qk = tl.dot(q, k, out_dtype=tl.int32)
+        if PER_BLOCK_K:
+            # bring this K block's logit unit onto the shared s_ref grid:
+            # mulhi(qk<<1, R) = qk * (R / 2^31), R = round(s_b/s_ref * 2^31)
+            r = tl.load(KR_base + start_n // 128)
+            qk = libdevice.mulhi(qk << 1, r)
         if EVEN_CTX:
             if ON_BAND:
                 keep = offs_m[:, None] >= (start_n + offs_n)[None, :]
@@ -80,8 +85,7 @@ def _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
                     and a['N_CTX'] % a['BLOCK_N'] == 0})
 @triton.jit
 def qflash_llm_kernel(
-    Q, K, V, Out,
-    sm_rscale, exp_M, req_M, l_M, acc_M,
+    Q, K, V, Out, CONSTS, KR,
     stride_qz, stride_qh, stride_qm, stride_qk,
     stride_kz, stride_kh, stride_kn, stride_kk,
     stride_vz, stride_vh, stride_vk, stride_vn,
@@ -95,6 +99,7 @@ def qflash_llm_kernel(
     IS_CAUSAL: tl.constexpr = True,
     LONG_CTX: tl.constexpr = False,
     EVEN_CTX: tl.constexpr = False,
+    PER_BLOCK_K: tl.constexpr = False,
 ):
     # short: acc<<6 in scale_release needs 127*127*N*64 < 2^31 (N <= 2048)
     # long: 1 guard bit tolerates l < 2^22, i.e. N <= 2^22/127 (final <<2)
@@ -105,6 +110,15 @@ def qflash_llm_kernel(
     # GROUP query heads share one KV head; constexpr GROUP keeps the divide
     # integer (a runtime divisor compiles to I2F/MUFU.RCP/F2I)
     off_hkv = off_h // GROUP
+    # the five softmax constants live per (z, h) so scales may vary by head
+    cbase = CONSTS + (off_z * H + off_h) * 5
+    sm_rscale = tl.load(cbase + 0)
+    exp_M = tl.load(cbase + 1)
+    req_M = tl.load(cbase + 2)
+    l_M = tl.load(cbase + 3)
+    acc_M = tl.load(cbase + 4)
+    NB: tl.constexpr = (N_CTX + 127) // 128
+    KR_base = KR + (off_z * (H // GROUP) + off_hkv) * NB
     z64 = off_z.to(tl.int64)
     q_off = z64 * stride_qz + off_h.to(tl.int64) * stride_qh
     k_off = z64 * stride_kz + off_hkv.to(tl.int64) * stride_kh
@@ -147,19 +161,19 @@ def qflash_llm_kernel(
         # band edges rounded to BLOCK_N so no key block is split or skipped
         off_hi = (start_m * BLOCK_M // BLOCK_N) * BLOCK_N
         on_hi = tl.minimum(((start_m + 1) * BLOCK_M + BLOCK_N - 1) // BLOCK_N * BLOCK_N, N_CTX)
-        acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
+        acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr, KR_base,
                                0, off_hi, offs_m, offs_n,
                                sm_rscale, exp_M, req_M, l_M, acc_M,
-                               N_CTX, BLOCK_N, LONG_CTX, EVEN_CTX, False)
-        acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
+                               N_CTX, BLOCK_N, LONG_CTX, EVEN_CTX, PER_BLOCK_K, False)
+        acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr, KR_base,
                                off_hi, on_hi, offs_m, offs_n,
                                sm_rscale, exp_M, req_M, l_M, acc_M,
-                               N_CTX, BLOCK_N, LONG_CTX, EVEN_CTX, True)
+                               N_CTX, BLOCK_N, LONG_CTX, EVEN_CTX, PER_BLOCK_K, True)
     else:
-        acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr,
+        acc, l_i, m_i = _inner(acc, l_i, m_i, q, K_block_ptr, V_block_ptr, KR_base,
                                0, N_CTX, offs_m, offs_n,
                                sm_rscale, exp_M, req_M, l_M, acc_M,
-                               N_CTX, BLOCK_N, LONG_CTX, EVEN_CTX, False)
+                               N_CTX, BLOCK_N, LONG_CTX, EVEN_CTX, PER_BLOCK_K, False)
 
     inv_l = recip_q31(l_i)
     if LONG_CTX:
@@ -172,6 +186,14 @@ def qflash_llm_kernel(
         tl.store(O_block_ptr, acc.to(Out.type.element_ty), boundary_check=(0,))
 
 
+def _consts(sm, Z, H, device):
+    # the five integer softmax constants from a [Z, H] float64 logit scale
+    rs = (1.0 / sm).round()
+    c = torch.stack([rs, (-sm * 65536).round(), (sm * 127 * 65536).round(),
+                     ((1 << 30) / rs).round(), ((1 << 30) / rs).round()], -1)
+    return c.to(torch.int32).reshape(Z * H * 5).contiguous().to(device)
+
+
 def qflash_llm_forward(
     query: Tensor,
     key: Tensor,
@@ -181,11 +203,13 @@ def qflash_llm_forward(
     return_mode: str = 'output',
     scales: tuple | None = None,
     smooth_k: bool = True,
+    granularity: str = 'tensor',
 ):
     Z, H, N, D = query.shape
     H_KV = key.shape[1]
     assert value.shape[1] == H_KV and H % H_KV == 0
     assert D in {16, 32, 64, 128, 256}
+    assert granularity in {'tensor', 'head', 'block'}
     GROUP = H // H_KV
     if scale is None:
         scale = 1.0 / (D ** 0.5)
@@ -196,47 +220,72 @@ def qflash_llm_forward(
     if smooth_k:
         key = key - key.mean(dim=2, keepdim=True)
 
-    # calibrated scales avoid the batch-dependent amax and the .item() sync
-    if scales is None:
-        q_scale = query.abs().amax() / 127
-        k_scale = key.abs().amax() / 127
-        o_scale = value.abs().amax() / 127
-        qk_scale = (q_scale * k_scale).item()
+    dev = query.device
+    NB = (N + 127) // 128
+    KR = torch.zeros(1, dtype=torch.int32, device=dev)
+    if granularity == 'tensor':
+        # calibrated scales avoid the batch-dependent amax and the .item() sync
+        if scales is None:
+            q_scale = query.abs().amax() / 127
+            k_scale = key.abs().amax() / 127
+            o_scale = value.abs().amax() / 127
+            qk_scale = (q_scale * k_scale).item()
+        else:
+            qs, ks, vs = scales
+            q_scale = torch.as_tensor(qs, device=dev, dtype=torch.float32)
+            k_scale = torch.as_tensor(ks, device=dev, dtype=torch.float32)
+            o_scale = torch.as_tensor(vs, device=dev, dtype=torch.float32)
+            qk_scale = float(qs) * float(ks)
+        sm = torch.full((Z, H), float(scale) * qk_scale, dtype=torch.float64)
+        CONSTS = _consts(sm, Z, H, dev)
+        ki = torch.clamp(torch.round(key / k_scale), -128, 127).to(torch.int8)
+        o_descale = o_scale
     else:
-        qs, ks, vs = scales
-        q_scale = torch.as_tensor(qs, device=query.device, dtype=torch.float32)
-        k_scale = torch.as_tensor(ks, device=query.device, dtype=torch.float32)
-        o_scale = torch.as_tensor(vs, device=query.device, dtype=torch.float32)
-        qk_scale = float(qs) * float(ks)
-    sm_scale = scale * qk_scale
-
-    SHIFT, L_SHIFT, ACC_SHIFT = 16, 30, 30
-    sm_rscale = int(round(1.0 / sm_scale))
-    exp_M = int(round(-sm_scale * (1 << SHIFT)))
-    req_M = int(round(sm_scale * 127 * (1 << SHIFT)))
-    l_M = int(round((1 << L_SHIFT) / sm_rscale))
-    acc_M = int(round((1 << ACC_SHIFT) / sm_rscale))
+        # per-head scales: each (z, h) row of CONSTS carries its own grid
+        q_scale = query.abs().amax(dim=(2, 3), keepdim=True) / 127
+        v_scale = value.abs().amax(dim=(2, 3), keepdim=True) / 127
+        if granularity == 'block':
+            # K per 128-token block; the kernel folds each block back onto
+            # the per-head s_ref grid with an integer mulhi rescale
+            kp = torch.nn.functional.pad(key, (0, 0, 0, NB * 128 - N))
+            sb = (kp.reshape(Z, H_KV, NB, 128, D).abs().amax(dim=(3, 4))
+                  / 127).double()
+            s_ref = sb.amax(dim=2, keepdim=True).clamp(min=1e-12)
+            R = (sb / s_ref * (1 << 31)).round().clamp(1, (1 << 31) - 1)
+            KR = R.to(torch.int32).reshape(-1).contiguous().to(dev)
+            k_eff = (s_ref * R / (1 << 31)).to(query.dtype).to(dev)
+            k_eff = k_eff.repeat_interleave(128, dim=2)[:, :, :N].unsqueeze(-1)
+            ki = torch.clamp(torch.round(key / k_eff), -128, 127).to(torch.int8)
+            k_head = s_ref.squeeze(-1).float().to(dev)
+        else:
+            k_head = (key.abs().amax(dim=(2, 3)) / 127).float()
+            ki = torch.clamp(torch.round(key / k_head[:, :, None, None]),
+                             -128, 127).to(torch.int8)
+        sm = (float(scale) * q_scale.reshape(Z, H).double()
+              * k_head.reshape(Z, H_KV).double().repeat_interleave(GROUP, dim=1))
+        CONSTS = _consts(sm, Z, H, dev)
+        o_descale = v_scale.repeat_interleave(GROUP, dim=1)
 
     qi = torch.clamp(torch.round(query / q_scale), -128, 127).to(torch.int8)
-    ki = torch.clamp(torch.round(key / k_scale), -128, 127).to(torch.int8)
-    vi = torch.clamp(torch.round(value / o_scale), -128, 127).to(torch.int8)
-    o = torch.empty(Z, H, N, D, dtype=torch.int8, device=query.device)
+    vi = torch.clamp(torch.round(value / (o_descale if granularity == 'tensor'
+                                          else v_scale)), -128, 127).to(torch.int8)
+    o = torch.empty(Z, H, N, D, dtype=torch.int8, device=dev)
     grid = lambda args: (triton.cdiv(N, args["BLOCK_M"]), Z, H)
 
     def run():
         qflash_llm_kernel[grid](
-            qi, ki, vi, o,
-            sm_rscale, exp_M, req_M, l_M, acc_M,
+            qi, ki, vi, o, CONSTS, KR,
             *qi.stride(), *ki.stride(), *vi.stride(), *o.stride(),
             Z, H, GROUP=GROUP, N_CTX=N, HEAD_DIM=D,
             IS_CAUSAL=is_causal, LONG_CTX=N >= 2048,
+            PER_BLOCK_K=granularity == 'block',
         )
 
     if return_mode == 'latency':
         from .timing import graph_bench
         return graph_bench(run)
     run()
-    return o * o_scale
+    return o * o_descale
 
 
 class qflash_llm:
