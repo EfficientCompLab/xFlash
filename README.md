@@ -53,6 +53,20 @@ Reference Top-1 from the paper:
 | Swin-S (83.20) | **81.86** |
 
 
+## Journal extension: LLM prefill (this branch)
+
+The `llm-prefill` branch adds an integer-only prefill kernel for LLM
+attention — native GQA, causal, contexts up to 32k — plus speed/accuracy
+harnesses and a decode design analysis. See
+[`benchmarks/llm/README.md`](benchmarks/llm/README.md) for design notes and
+RTX 5090 results (`benchmarks/5090/`). Measurements on a new machine write
+to their own `benchmarks/<GPU>/` folder:
+
+```bash
+python benchmarks/llm/bench_llm.py                      # speed duels (random tensors)
+python benchmarks/llm/acts_llm.py --model Qwen/Qwen3-0.6B   # accuracy on real activations
+```
+
 ## Citation
 
 ```bibtex
