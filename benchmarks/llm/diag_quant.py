@@ -27,7 +27,6 @@ def main():
     ap.add_argument('--seq', type=int, default=512)
     ap.add_argument('--out', default=None)
     a = ap.parse_args()
-    os.environ.setdefault('HF_HUB_OFFLINE', '1')
 
     if a.out is None:
         dev = ''.join(c for c in torch.cuda.get_device_name(0).split()[-1] if c.isalnum())
